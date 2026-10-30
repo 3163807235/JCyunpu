@@ -192,6 +192,8 @@ declare namespace Api {
     }
 
     interface ProjectInfo {
+      /** 后端活跃项目 id；草稿无 id */
+      id?: number
       name: string
       yearGanZhi: string
       yearAd: number
@@ -215,6 +217,10 @@ declare namespace Api {
        * 建谱时仅占位草稿（initialized=false），不展示期次卡片。
        */
       initialized?: boolean
+      currentStage?: Stage
+      layoutDirty?: 0 | 1
+      layoutLocked?: boolean
+      layoutType?: string
     }
 
     interface ListParams {

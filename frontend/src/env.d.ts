@@ -19,6 +19,8 @@ interface ImportMetaEnv {
   readonly VITE_USE_SUBSCRIPTION_MOCK?: string
   readonly VITE_USE_COLLABORATOR_MOCK?: string
   readonly VITE_USE_LOCK_MOCK?: string
+  /** 修谱项目/阶段推进 Mock；未设则跟随 VITE_USE_MOCK */
+  readonly VITE_USE_WORKFLOW_MOCK?: string
   readonly VITE_WITH_CREDENTIALS: string
   readonly VITE_OPEN_ROUTE_INFO?: string
   readonly VITE_LOCK_ENCRYPT_KEY: string

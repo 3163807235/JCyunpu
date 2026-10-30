@@ -7,6 +7,7 @@ import com.jcyunpu.common.util.DateTimes;
 import com.jcyunpu.genealogy.service.GenealogyAccessService;
 import com.jcyunpu.person.entity.Person;
 import com.jcyunpu.person.mapper.PersonMapper;
+import com.jcyunpu.project.service.ProjectService;
 import com.jcyunpu.relationship.dto.RelationCreateRequest;
 import com.jcyunpu.relationship.dto.RelationItemResponse;
 import com.jcyunpu.relationship.entity.Relationship;
@@ -42,6 +43,7 @@ public class RelationshipService {
   private final RelationshipMapper relationshipMapper;
   private final PersonMapper personMapper;
   private final GenealogyAccessService accessService;
+  private final ProjectService projectService;
 
   public List<RelationItemResponse> list(Long genealogyId) {
     Long userId = requireUserId();
@@ -88,6 +90,9 @@ public class RelationshipService {
               now);
       out.add(toResponse(reverse));
     }
+    // §1.4：关系变更关联重置审核 + 排版脏标记
+    resetPersonsReview(genealogyId, req.getFromPersonId(), req.getToPersonId());
+    projectService.onLivePersonChanged(genealogyId);
     return out;
   }
 
@@ -125,6 +130,8 @@ public class RelationshipService {
         softDelete(reverse, userId, now);
       }
     }
+    resetPersonsReview(genealogyId, r.getFromPersonId(), r.getToPersonId());
+    projectService.onLivePersonChanged(genealogyId);
   }
 
   /** 更改父节点：软删旧父类边，新建 father 边 */
@@ -152,7 +159,28 @@ public class RelationshipService {
 
     Relationship created =
         insertOne(genealogyId, childId, fatherId, "father", remark, userId, now);
+    resetPersonsReview(genealogyId, childId, fatherId);
+    projectService.onLivePersonChanged(genealogyId);
     return List.of(toResponse(created));
+  }
+
+  /** §1.4：关系变更时 from/to 人物若已通过则重置审核 */
+  private void resetPersonsReview(Long genealogyId, Long fromId, Long toId) {
+    Integer stage = projectService.currentStageOf(genealogyId);
+    if (stage == null || (stage != 3 && stage != 4)) {
+      return;
+    }
+    LocalDateTime now = LocalDateTime.now();
+    for (Long pid : List.of(fromId, toId)) {
+      if (pid == null) continue;
+      Person p = personMapper.selectById(pid);
+      if (p == null || !genealogyId.equals(p.getGenealogyId())) continue;
+      if (p.getReviewStatus() != null && p.getReviewStatus() == 1) {
+        p.setReviewStatus(0);
+        p.setUpdatedAt(now);
+        personMapper.updateById(p);
+      }
+    }
   }
 
   private Relationship insertOne(

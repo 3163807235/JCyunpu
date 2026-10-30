@@ -83,6 +83,14 @@ export function isLockMockEnabled(): boolean {
   return isMockEnabled()
 }
 
+/** 修谱项目 / 阶段推进 · OpenAPI §6 */
+export function isWorkflowMockEnabled(): boolean {
+  const v = import.meta.env.VITE_USE_WORKFLOW_MOCK
+  if (v === 'false') return false
+  if (v === 'true') return true
+  return isMockEnabled()
+}
+
 export async function mockSendSmsCode(phone: string): Promise<void> {
   await delay()
   if (!phone) {

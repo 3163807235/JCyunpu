@@ -16,6 +16,7 @@ import com.jcyunpu.person.dto.PersonItemResponse;
 import com.jcyunpu.person.entity.Person;
 import com.jcyunpu.person.mapper.PersonMapper;
 import com.jcyunpu.lock.service.EditLockService;
+import com.jcyunpu.project.service.ProjectService;
 import com.jcyunpu.quota.service.QuotaService;
 import com.jcyunpu.relationship.entity.Relationship;
 import com.jcyunpu.relationship.mapper.RelationshipMapper;
@@ -43,6 +44,7 @@ public class PersonService {
   private final GenealogyAccessService accessService;
   private final QuotaService quotaService;
   private final EditLockService editLockService;
+  private final ProjectService projectService;
 
   public GenerationConfigResponse getGenerationConfig(Long genealogyId) {
     Long userId = requireUserId();
@@ -180,13 +182,20 @@ public class PersonService {
     accessService.requireActiveWritable(genealogyId, userId);
     editLockService.requireHeldByCurrentUser(genealogyId, "person", personId);
     Person p = requirePerson(genealogyId, personId, false);
+    Integer stage = projectService.currentStageOf(genealogyId);
+    boolean inReviewOrLayout = stage != null && (stage == 3 || stage == 4);
+    Integer beforeReview = p.getReviewStatus();
     applyFormPatch(p, req);
-    if (p.getReviewStatus() != null && p.getReviewStatus() == 1) {
+    // §1.4：校对/排版期改已通过人物 → review_status 重置为 0
+    if (inReviewOrLayout && beforeReview != null && beforeReview == 1) {
       p.setReviewStatus(0);
     }
     p.setUpdatedBy(userId);
     p.setUpdatedAt(LocalDateTime.now());
     personMapper.updateById(p);
+    if (inReviewOrLayout) {
+      projectService.onLivePersonChanged(genealogyId);
+    }
     return toResponse(p);
   }
 

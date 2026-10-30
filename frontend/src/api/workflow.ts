@@ -1,4 +1,5 @@
-import { isMockEnabled } from '@/mock/auth'
+import request from '@/utils/http'
+import { isWorkflowMockEnabled } from '@/mock/auth'
 import {
   mockCreatePdfJob,
   mockDiejiPreview,
@@ -19,17 +20,17 @@ import {
 } from '@/mock/workflow'
 
 export function fetchPendingReview(genealogyId: number) {
-  if (isMockEnabled()) return mockListPendingReview(genealogyId)
+  if (isWorkflowMockEnabled()) return mockListPendingReview(genealogyId)
   throw new Error('待审列表接口尚未对接')
 }
 
 export function fetchDoubtList(genealogyId: number) {
-  if (isMockEnabled()) return mockListDoubtItems(genealogyId)
+  if (isWorkflowMockEnabled()) return mockListDoubtItems(genealogyId)
   throw new Error('疑点台账接口尚未对接')
 }
 
 export function fetchReviewState(genealogyId: number) {
-  if (isMockEnabled()) return mockGetReviewState(genealogyId)
+  if (isWorkflowMockEnabled()) return mockGetReviewState(genealogyId)
   throw new Error('审核状态接口尚未对接')
 }
 
@@ -39,7 +40,7 @@ export function fetchReviewPerson(
   status: Api.Person.ReviewStatus,
   note?: string
 ) {
-  if (isMockEnabled()) return mockReviewPerson(genealogyId, personId, status, note)
+  if (isWorkflowMockEnabled()) return mockReviewPerson(genealogyId, personId, status, note)
   throw new Error('审核人物接口尚未对接')
 }
 
@@ -49,47 +50,70 @@ export function fetchResolveDoubt(
   pass: boolean,
   note: string
 ) {
-  if (isMockEnabled()) return mockResolveDoubt(genealogyId, personId, pass, note)
+  if (isWorkflowMockEnabled()) return mockResolveDoubt(genealogyId, personId, pass, note)
   throw new Error('疑点处理接口尚未对接')
 }
 
 export function fetchFinalPass(genealogyId: number) {
-  if (isMockEnabled()) return mockFinalPass(genealogyId)
+  if (isWorkflowMockEnabled()) return mockFinalPass(genealogyId)
   throw new Error('终审放行接口尚未对接')
 }
 
 export function fetchLayoutState(genealogyId: number) {
-  if (isMockEnabled()) return mockGetLayoutState(genealogyId)
-  throw new Error('排版状态接口尚未对接')
+  if (isWorkflowMockEnabled()) return mockGetLayoutState(genealogyId)
+  // 排版态由活跃项目字段承载；完整 layout state 后续对接
+  return request.get<Api.Genealogy.ProjectInfo>({ url: `/api/genealogy/${genealogyId}/project` }).then(
+    (p) => ({
+      layoutType: (p.layoutType as Api.Layout.LayoutType) || 'dieji',
+      locked: !!p.layoutLocked,
+      pageCount: 0,
+      pdfJobs: [] as Api.Layout.PdfJob[]
+    })
+  )
 }
 
 export function fetchSetLayoutType(genealogyId: number, layoutType: Api.Layout.LayoutType) {
-  if (isMockEnabled()) return mockSetLayoutType(genealogyId, layoutType)
+  if (isWorkflowMockEnabled()) return mockSetLayoutType(genealogyId, layoutType)
   throw new Error('设置版式接口尚未对接')
 }
 
 export function fetchLockLayout(genealogyId: number) {
-  if (isMockEnabled()) return mockLockLayout(genealogyId)
-  throw new Error('锁定版式接口尚未对接')
+  if (isWorkflowMockEnabled()) return mockLockLayout(genealogyId)
+  return request.get<{ id: number }[]>({ url: `/api/genealogy/${genealogyId}/projects` }).then(
+    async (list) => {
+      const active = (list || []).find((x: any) => !x.archived) || list?.[0]
+      if (!active?.id) throw new Error('请先创建修谱项目')
+      const item = await request.post<any>({
+        url: `/api/genealogy/${genealogyId}/projects/${active.id}/layout/lock`
+      })
+      return {
+        layoutType: (item.layoutType as Api.Layout.LayoutType) || 'dieji',
+        locked: !!item.layoutLocked,
+        pageCount: 0,
+        pdfJobs: [] as Api.Layout.PdfJob[]
+      }
+    }
+  )
 }
 
 export function fetchUnlockLayout(genealogyId: number) {
-  if (isMockEnabled()) return mockUnlockLayout(genealogyId)
-  throw new Error('解锁版式接口尚未对接')
+  if (isWorkflowMockEnabled()) return mockUnlockLayout(genealogyId)
+  // 解锁通过回退至校对实现（产品 §1.4）
+  throw new Error('请通过「回退至校对」解锁版式')
 }
 
 export function fetchCreatePdfJob(genealogyId: number) {
-  if (isMockEnabled()) return mockCreatePdfJob(genealogyId)
+  if (isWorkflowMockEnabled()) return mockCreatePdfJob(genealogyId)
   throw new Error('PDF 任务接口尚未对接')
 }
 
 export function fetchDiejiPreview(genealogyId: number) {
-  if (isMockEnabled()) return mockDiejiPreview(genealogyId)
+  if (isWorkflowMockEnabled()) return mockDiejiPreview(genealogyId)
   throw new Error('牒记预览接口尚未对接')
 }
 
 export function fetchSnapshots(genealogyId: number) {
-  if (isMockEnabled()) return mockListSnapshots(genealogyId)
+  if (isWorkflowMockEnabled()) return mockListSnapshots(genealogyId)
   throw new Error('版本快照接口尚未对接')
 }
 
@@ -98,14 +122,17 @@ export function fetchPublishArchive(
   privacy: Api.Genealogy.Privacy,
   genealogyName: string
 ) {
-  if (isMockEnabled()) return mockPublishArchive(genealogyId, privacy, genealogyName)
+  if (isWorkflowMockEnabled()) return mockPublishArchive(genealogyId, privacy, genealogyName)
   throw new Error('发布归档接口尚未对接')
 }
 
+/** 客户端预检；关 Mock 时交由服务端门禁，避免读本地假状态 */
 export function checkAdvanceToLayout(genealogyId: number, mode: Api.Genealogy.Mode) {
+  if (!isWorkflowMockEnabled()) return null
   return canAdvanceToLayout(genealogyId, mode)
 }
 
 export function checkAdvanceToArchive(genealogyId: number) {
+  if (!isWorkflowMockEnabled()) return null
   return canAdvanceToArchive(genealogyId)
 }

@@ -1,5 +1,5 @@
 import request from '@/utils/http'
-import { isGenealogyMockEnabled, isMockEnabled } from '@/mock/auth'
+import { isGenealogyMockEnabled, isWorkflowMockEnabled } from '@/mock/auth'
 import {
   mockCreateGenealogy,
   mockGetGenealogy,
@@ -15,7 +15,8 @@ import {
 } from '@/mock/genealogy'
 
 /**
- * 族谱 API（分开关：VITE_USE_GENEALOGY_MOCK；项目相关仍跟随全局 Mock）
+ * 族谱 API（分开关：VITE_USE_GENEALOGY_MOCK）
+ * 修谱项目 / 阶段：VITE_USE_WORKFLOW_MOCK
  */
 
 export function fetchGenealogyList(params?: Api.Genealogy.ListParams) {
@@ -87,32 +88,42 @@ export function fetchPurgeGenealogy(id: number, smsCode: string) {
 }
 
 export function fetchUpdateGenealogyStage(id: number, stage: Api.Genealogy.Stage) {
-  if (isMockEnabled()) {
+  if (isWorkflowMockEnabled()) {
     return mockUpdateStage(id, stage)
   }
-  throw new Error('更新阶段接口尚未对接后端')
+  return request.put<Api.Genealogy.Item>({
+    url: `/api/genealogy/${id}/stage`,
+    params: { stage }
+  })
 }
 
 export function fetchGenealogyProject(id: number) {
-  if (isMockEnabled()) {
+  if (isWorkflowMockEnabled()) {
     return mockGetProject(id)
   }
-  throw new Error('项目信息接口尚未对接后端')
+  return request.get<Api.Genealogy.ProjectInfo>({
+    url: `/api/genealogy/${id}/project`
+  })
 }
 
 /** 是否已在项目启动页显式创建（推进内容编排前校验） */
 export function fetchIsProjectInitialized(id: number) {
-  if (isMockEnabled()) {
+  if (isWorkflowMockEnabled()) {
     return Promise.resolve(mockIsProjectInitialized(id))
   }
-  throw new Error('校验修谱项目接口尚未对接后端')
+  return request.get<boolean>({
+    url: `/api/genealogy/${id}/project/initialized`
+  })
 }
 
 export function fetchSaveGenealogyProject(id: number, data: Api.Genealogy.ProjectInfo) {
-  if (isMockEnabled()) {
+  if (isWorkflowMockEnabled()) {
     return mockSaveProject(id, data)
   }
-  throw new Error('保存项目接口尚未对接后端')
+  return request.put<Api.Genealogy.ProjectInfo>({
+    url: `/api/genealogy/${id}/project`,
+    params: data
+  })
 }
 
 /** @deprecated 请使用 @/api/subscription；保留兼容旧引用 */

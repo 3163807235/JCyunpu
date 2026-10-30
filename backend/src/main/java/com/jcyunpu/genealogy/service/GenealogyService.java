@@ -16,6 +16,10 @@ import com.jcyunpu.genealogy.mapper.GenealogyMapper;
 import com.jcyunpu.member.entity.GenealogyMember;
 import com.jcyunpu.member.mapper.GenealogyMemberMapper;
 import com.jcyunpu.member.service.InviteCodeService;
+import com.jcyunpu.person.entity.Person;
+import com.jcyunpu.person.mapper.PersonMapper;
+import com.jcyunpu.project.entity.Project;
+import com.jcyunpu.project.service.ProjectService;
 import com.jcyunpu.subscription.entity.Subscription;
 import com.jcyunpu.subscription.mapper.SubscriptionMapper;
 import java.time.LocalDateTime;
@@ -45,6 +49,8 @@ public class GenealogyService {
   private final SubscriptionMapper subscriptionMapper;
   private final InviteCodeService inviteCodeService;
   private final GenealogyAccessService accessService;
+  private final ProjectService projectService;
+  private final PersonMapper personMapper;
 
   public PageResult<GenealogyItemResponse> list(String scope, String keyword, long current, long size) {
     Long userId = requireUserId();
@@ -316,6 +322,16 @@ public class GenealogyService {
   }
 
   private GenealogyItemResponse toResponse(Genealogy g, String membership) {
+    // 展示阶段：含刚归档尚无下期的项目，避免 currentStage 回落为 1
+    Project current = projectService.findCurrentForDisplay(g.getId());
+    int stage = current == null || current.getCurrentStage() == null ? 1 : current.getCurrentStage();
+    int dirty = current == null || current.getLayoutDirty() == null ? 0 : current.getLayoutDirty();
+    long personCount =
+        personMapper.selectCount(
+            new LambdaQueryWrapper<Person>()
+                .eq(Person::getGenealogyId, g.getId())
+                .and(w -> w.eq(Person::getIsDeleted, 0).or().isNull(Person::getIsDeleted)));
+    long projectCount = projectService.countByGenealogy(g.getId());
     return GenealogyItemResponse.builder()
         .id(g.getId())
         .genealogyNo(g.getGenealogyNo())
@@ -326,12 +342,12 @@ public class GenealogyService {
         .privacy(g.getPrivacyMode())
         .livingDesensitize(g.getLivingDesensitize() == null ? 1 : g.getLivingDesensitize())
         .mode(g.getMode())
-        .personCount(0)
+        .personCount((int) personCount)
         .attachmentCount(0)
-        .projectCount(0)
-        .currentStage(1)
+        .projectCount((int) projectCount)
+        .currentStage(stage)
         .stageSchema(2)
-        .layoutDirty(0)
+        .layoutDirty(dirty)
         .ownerUserId(g.getOwnerUserId())
         .membership(membership)
         .createdAt(DateTimes.format(g.getCreatedAt()))
