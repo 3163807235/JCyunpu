@@ -15,6 +15,7 @@ import com.jcyunpu.person.dto.PersonFormRequest;
 import com.jcyunpu.person.dto.PersonItemResponse;
 import com.jcyunpu.person.entity.Person;
 import com.jcyunpu.person.mapper.PersonMapper;
+import com.jcyunpu.lock.service.EditLockService;
 import com.jcyunpu.quota.service.QuotaService;
 import com.jcyunpu.relationship.entity.Relationship;
 import com.jcyunpu.relationship.mapper.RelationshipMapper;
@@ -41,6 +42,7 @@ public class PersonService {
   private final GenealogyMapper genealogyMapper;
   private final GenealogyAccessService accessService;
   private final QuotaService quotaService;
+  private final EditLockService editLockService;
 
   public GenerationConfigResponse getGenerationConfig(Long genealogyId) {
     Long userId = requireUserId();
@@ -176,6 +178,7 @@ public class PersonService {
   public PersonItemResponse update(Long genealogyId, Long personId, PersonFormRequest req) {
     Long userId = requireUserId();
     accessService.requireActiveWritable(genealogyId, userId);
+    editLockService.requireHeldByCurrentUser(genealogyId, "person", personId);
     Person p = requirePerson(genealogyId, personId, false);
     applyFormPatch(p, req);
     if (p.getReviewStatus() != null && p.getReviewStatus() == 1) {

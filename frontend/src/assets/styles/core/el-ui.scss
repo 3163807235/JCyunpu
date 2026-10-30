@@ -18,7 +18,8 @@
   --el-border-radius-base: calc(var(--custom-radius) / 3 + 2px) !important;
 
   --el-border-radius-small: calc(var(--custom-radius) / 3 + 4px) !important;
-  --el-messagebox-border-radius: calc(var(--custom-radius) / 3 + 4px) !important;
+  /* 与 .el-dialog 圆角公式对齐（原始文档 · 自定义圆角 / 弹窗） */
+  --el-messagebox-border-radius: calc(var(--custom-radius) / 1.2 + 2px) !important;
   --el-popover-border-radius: calc(var(--custom-radius) / 3 + 4px) !important;
 
   .region .el-radio-button__original-radio:checked + .el-radio-button__inner {
@@ -352,7 +353,7 @@ html.dark .el-card {
   font-size: 22px !important;
 }
 
-// 修改 el-message-box 样式
+// 修改 el-message-box 样式（圆角/标题与 el-dialog 对齐）
 .el-message-box__headerbtn .el-message-box__close,
 .el-dialog__headerbtn .el-dialog__close {
   top: 7px;
@@ -368,11 +369,15 @@ html.dark .el-card {
   }
 }
 
-.el-message-box {
+.el-message-box,
+.el-message-box.art-message-box {
   padding: 25px 20px !important;
+  border-radius: calc(var(--custom-radius) / 1.2 + 2px) !important;
+  overflow: hidden;
 }
 
 .el-message-box__title {
+  font-size: 16px;
   font-weight: 500 !important;
 }
 

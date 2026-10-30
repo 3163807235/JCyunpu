@@ -70,6 +70,8 @@
       :genealogy-id="genealogyId"
       :edit-item="editItem"
       :relate-from="relateFrom"
+      :lock-pre-held="editLockHeld"
+      :lock-hint="editLockHint"
       @success="onPersonChanged"
     />
     <PersonTrashDrawer
@@ -116,6 +118,7 @@
   import { fetchPersonList, fetchSoftDeletePerson } from '@/api/person'
   import { fetchSubscriptionSummary } from '@/api/genealogy'
   import { fetchRelationList } from '@/api/relationship'
+  import { useEditLock } from '@/hooks/core/useEditLock'
   import { useGenealogyStore } from '@/store/modules/genealogy'
   import PersonFormDialog from './person-form-dialog.vue'
   import PersonTrashDrawer from './person-trash-drawer.vue'
@@ -143,6 +146,11 @@
   const editItem = ref<Api.Person.Item | null>(null)
   const relateFrom = ref<Api.Person.Item | null>(null)
   const actionPerson = ref<Api.Person.Item | null>(null)
+  /** 编辑锁已在打开弹窗前抢到（§1.6，防闪屏） */
+  const editLockHeld = ref(false)
+  const editLockHint = ref('')
+  const editLockBusy = ref(false)
+  const { acquire: acquireEditLock, release: releaseEditLock } = useEditLock()
   /** 已拉取过全量名单，避免加载前误显「新增人物」 */
   const personsBootstrapped = ref(false)
 
@@ -578,18 +586,66 @@
     await Promise.all([refreshData(), loadRelations()])
   }
 
+  const clearEditLockState = async () => {
+    await releaseEditLock()
+    editLockHeld.value = false
+    editLockHint.value = ''
+  }
+
   const openCreate = () => {
     if (!assertCanWrite('新增')) return
     editItem.value = null
     relateFrom.value = null
+    editLockHeld.value = false
+    editLockHint.value = ''
     formVisible.value = true
   }
 
-  const openEdit = (row: Api.Person.Item) => {
+  /**
+   * 编辑：先抢协作锁再开弹窗（产品 §1.6）
+   * 冲突用居中 MessageBox，避免「先闪窗再关掉」
+   */
+  const openEdit = async (row: Api.Person.Item) => {
     if (!assertCanWrite('编辑')) return
-    editItem.value = row
-    relateFrom.value = null
-    formVisible.value = true
+    if (editLockBusy.value) return
+    editLockBusy.value = true
+    try {
+      const allowForce = genealogyStore.current?.membership === 'owner'
+      const holder = await acquireEditLock(
+        {
+          genealogyId: props.genealogyId,
+          resourceType: 'person',
+          resourceId: String(row.id)
+        },
+        { allowForce }
+      )
+      editLockHeld.value = true
+      editLockHint.value = holder?.userName
+        ? `编辑锁：${holder.userName}（你）持有`
+        : '编辑锁：你正在编辑（约 30 秒心跳续租）'
+      editItem.value = row
+      relateFrom.value = null
+      formVisible.value = true
+    } catch (e: any) {
+      await clearEditLockState()
+      if (e?.code === 'LOCK_FORCE_CANCEL' || e?.message === 'cancel') return
+      try {
+        await ElMessageBox.alert(
+          e?.message || '该人物正在被他人编辑，请稍后再试',
+          '无法编辑',
+          {
+            type: 'warning',
+            center: true,
+            customClass: 'art-message-box',
+            confirmButtonText: '知道了'
+          }
+        )
+      } catch {
+        /* 关闭提示框 */
+      }
+    } finally {
+      editLockBusy.value = false
+    }
   }
 
   const openDetail = (row: Api.Person.Item) => {
@@ -602,6 +658,8 @@
     if (!assertCanWrite('添加子女')) return
     editItem.value = null
     relateFrom.value = row
+    editLockHeld.value = false
+    editLockHint.value = ''
     formVisible.value = true
   }
 
@@ -632,6 +690,12 @@
       ElMessage.error(e?.message || '删除失败')
     }
   }
+
+  watch(formVisible, async (open) => {
+    if (!open && editLockHeld.value) {
+      await clearEditLockState()
+    }
+  })
 
   watch(
     () => props.genealogyId,

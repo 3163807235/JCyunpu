@@ -17,6 +17,8 @@ interface ImportMetaEnv {
   readonly VITE_USE_PERSON_MOCK?: string
   readonly VITE_USE_RELATIONSHIP_MOCK?: string
   readonly VITE_USE_SUBSCRIPTION_MOCK?: string
+  readonly VITE_USE_COLLABORATOR_MOCK?: string
+  readonly VITE_USE_LOCK_MOCK?: string
   readonly VITE_WITH_CREDENTIALS: string
   readonly VITE_OPEN_ROUTE_INFO?: string
   readonly VITE_LOCK_ENCRYPT_KEY: string

@@ -76,6 +76,13 @@ export function isCollaboratorMockEnabled(): boolean {
   return isMockEnabled()
 }
 
+export function isLockMockEnabled(): boolean {
+  const v = import.meta.env.VITE_USE_LOCK_MOCK
+  if (v === 'false') return false
+  if (v === 'true') return true
+  return isMockEnabled()
+}
+
 export async function mockSendSmsCode(phone: string): Promise<void> {
   await delay()
   if (!phone) {

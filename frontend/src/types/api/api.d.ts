@@ -280,6 +280,28 @@ declare namespace Api {
     }
   }
 
+  /** 协作编辑锁 · 产品 §1.6 / OpenAPI §11 */
+  namespace Lock {
+    type ResourceType = 'person' | 'chapter' | 'family_event' | 'family_rule' | 'text'
+
+    interface LockParams {
+      genealogyId: number
+      resourceType: ResourceType
+      resourceId: string
+    }
+
+    interface Holder {
+      genealogyId: number
+      resourceType: ResourceType | string
+      resourceId: string
+      userId: number
+      userName: string
+      acquiredAt?: string
+      expireAt?: string
+      heldByMe?: boolean
+    }
+  }
+
   /**
    * 协作成员（§1.7.16 / §3.4 页面 12）
    * MVP 仅 owner + editor；其余角色 V1.5

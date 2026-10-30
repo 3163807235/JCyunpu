@@ -6,8 +6,15 @@
     width="820px"
     align-center
     destroy-on-close
-    @close="emit('update:visible', false)"
+    @close="onDialogClose"
   >
+    <ElAlert
+      v-if="lockHolderText"
+      class="mb-3!"
+      type="info"
+      :closable="false"
+      :title="lockHolderText"
+    />
     <p
       v-if="isAffinalSpouseEdit"
       class="mb-3 text-sm text-g-600 inline-flex items-center gap-1"
@@ -248,7 +255,7 @@
     </ElForm>
 
     <template #footer>
-      <ElButton @click="emit('update:visible', false)">取消</ElButton>
+      <ElButton @click="onDialogClose">取消</ElButton>
       <ElButton type="primary" :loading="submitting" v-ripple @click="submit">保存</ElButton>
     </template>
   </ElDialog>
@@ -256,7 +263,7 @@
 
 <script setup lang="ts">
   import type { FormInstance, FormRules } from 'element-plus'
-  import { ElMessage } from 'element-plus'
+  import { ElMessage, ElMessageBox } from 'element-plus'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import {
     fetchCreatePerson,
@@ -268,6 +275,8 @@
   import { fetchCreateRelation, fetchDeleteRelation, fetchRelationList } from '@/api/relationship'
   import { FATHER_REL_TYPES } from '@/mock/relationship'
   import { useGenealogyStore } from '@/store/modules/genealogy'
+  import { useUserStore } from '@/store/modules/user'
+  import { useEditLock } from '@/hooks/core/useEditLock'
   import {
     XINGDI_RANK_OPTIONS,
     XINGDI_UNKNOWN,
@@ -304,6 +313,12 @@
     editItem?: Api.Person.Item | null
     /** 行内「添加子女」：相对此人新建子女（与新增人物同一表单） */
     relateFrom?: Api.Person.Item | null
+    /**
+     * 列表侧已抢到协作锁（§1.6）：弹窗内不再 acquire/release，避免先开窗再关造成闪屏
+     */
+    lockPreHeld?: boolean
+    /** 已持锁时的提示文案 */
+    lockHint?: string
   }>()
 
   const emit = defineEmits<{
@@ -313,6 +328,8 @@
 
   const formRef = ref<FormInstance>()
   const submitting = ref(false)
+  const lockHolderText = ref('')
+  const { acquire: acquireLock, release: releaseLock } = useEditLock()
   const isEdit = computed(() => !!props.editItem?.id)
   const isAddChildMode = computed(() => !isEdit.value && !!props.relateFrom?.id)
   const xingdiOptions = XINGDI_RANK_OPTIONS
@@ -787,13 +804,66 @@
     }
   }
 
+  const onDialogClose = async () => {
+    // 列表侧已持锁时由父组件释放，避免双实例重复 release
+    if (!props.lockPreHeld) await releaseLock()
+    lockHolderText.value = ''
+    emit('update:visible', false)
+  }
+
   watch(
     () => props.visible,
     async (open) => {
-      if (!open) return
+      if (!open) {
+        if (!props.lockPreHeld) await releaseLock()
+        lockHolderText.value = ''
+        return
+      }
       resetExtra()
       skipGenAutoZibei = true
       try {
+        // 编辑已有人物：协作锁优先由列表侧抢好（防闪屏）；未预持锁时兜底在此抢
+        if (props.editItem?.id) {
+          if (props.lockPreHeld) {
+            lockHolderText.value =
+              props.lockHint || '编辑锁：你正在编辑（约 30 秒心跳续租）'
+          } else {
+            const detail = await fetchGenealogyDetail(props.genealogyId)
+            const myId = Number(useUserStore().getUserInfo.userId)
+            const allowForce = !!detail.ownerUserId && detail.ownerUserId === myId
+            try {
+              const holder = await acquireLock(
+                {
+                  genealogyId: props.genealogyId,
+                  resourceType: 'person',
+                  resourceId: String(props.editItem.id)
+                },
+                { allowForce }
+              )
+              lockHolderText.value = holder?.userName
+                ? `编辑锁：${holder.userName}（你）持有`
+                : '编辑锁：你正在编辑（约 30 秒心跳续租）'
+            } catch (e: any) {
+              if (e?.code !== 'LOCK_FORCE_CANCEL') {
+                await ElMessageBox.alert(
+                  e?.message || '该人物正在被他人编辑，请稍后再试',
+                  '无法编辑',
+                  {
+                    type: 'warning',
+                    center: true,
+                    customClass: 'art-message-box',
+                    confirmButtonText: '知道了'
+                  }
+                )
+              }
+              emit('update:visible', false)
+              return
+            }
+          }
+        } else {
+          lockHolderText.value = ''
+        }
+
         await Promise.all([loadClanSurname(), loadGenerationConfig()])
         fillForm(props.editItem)
         if (isAddChildMode.value) await applyChildDefaults()
@@ -976,7 +1046,7 @@
       }
 
       ElMessage.success('已保存')
-      emit('update:visible', false)
+      await onDialogClose()
       emit('success')
     } catch (e: any) {
       if (e === 'cancel' || e === 'close') return
