@@ -46,3 +46,6 @@ tools/tools/
 # never commit installers / local tech dumps
 *.exe
 开发技术/
+
+# local object-storage sandbox (MinIO mock / 联调产物)
+backend/data/
