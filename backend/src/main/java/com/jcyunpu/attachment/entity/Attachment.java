@@ -33,4 +33,6 @@ public class Attachment {
   @TableField("is_deleted")
   private Integer deletedFlag;
   private LocalDateTime deletedAt;
+  /** 回收站期满释额后填充；对象文件可已删除 */
+  private LocalDateTime purgedAt;
 }

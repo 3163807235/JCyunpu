@@ -83,11 +83,19 @@ public class PersonService {
     Long userId = requireUserId();
     accessService.requireActiveAccessible(genealogyId, userId);
     boolean trash = "trash".equalsIgnoreCase(scope);
+    if (trash) {
+      List<Person> trashRows = personMapper.selectTrashByGenealogy(genealogyId);
+      long total = trashRows.size();
+      long from = Math.max(0, (current - 1) * size);
+      List<PersonItemResponse> page =
+          trashRows.stream().skip(from).limit(size).map(this::toResponse).toList();
+      return new PageResult<>(current, size, total, page);
+    }
 
     LambdaQueryWrapper<Person> q =
         new LambdaQueryWrapper<Person>()
             .eq(Person::getGenealogyId, genealogyId)
-            .eq(Person::getIsDeleted, trash ? 1 : 0)
+            .eq(Person::getIsDeleted, 0)
             .orderByAsc(Person::getGeneration)
             .orderByAsc(Person::getId);
     if (generation != null) {
@@ -205,11 +213,9 @@ public class PersonService {
     accessService.requireActiveWritable(genealogyId, userId);
     Person p = requirePerson(genealogyId, personId, false);
     LocalDateTime now = LocalDateTime.now();
-    p.setIsDeleted(1);
-    p.setDeletedAt(now);
-    p.setUpdatedBy(userId);
-    p.setUpdatedAt(now);
-    personMapper.updateById(p);
+    if (personMapper.softDeleteById(p.getId(), now, userId, now) != 1) {
+      throw new BizException(23007, "删除人物失败，请重试");
+    }
   }
 
   @Transactional
@@ -218,15 +224,18 @@ public class PersonService {
     Genealogy g = accessService.requireActiveWritable(genealogyId, userId);
     quotaService.requireActiveSubscription(g.getTenantId());
     Person p = requirePerson(genealogyId, personId, true);
-    if (p.getIsDeleted() == null || p.getIsDeleted() != 1) {
-      throw new BizException(23005, "人物不在回收站");
+    if (p.getIsDeleted() == null || p.getIsDeleted() != 1 || p.getPurgedAt() != null) {
+      throw new BizException(23005, "人物不在回收站或已期满不可恢复");
     }
     // 软删仍占额度，恢复不额外扣减
+    LocalDateTime now = LocalDateTime.now();
+    if (personMapper.restoreFromTrash(p.getId(), userId, now) != 1) {
+      throw new BizException(23005, "人物不在回收站或已期满不可恢复");
+    }
     p.setIsDeleted(0);
     p.setDeletedAt(null);
     p.setUpdatedBy(userId);
-    p.setUpdatedAt(LocalDateTime.now());
-    personMapper.updateById(p);
+    p.setUpdatedAt(now);
     return toResponse(p);
   }
 
@@ -238,17 +247,23 @@ public class PersonService {
     if (p.getIsDeleted() == null || p.getIsDeleted() != 1) {
       throw new BizException(23006, "请先移入回收站再彻底删除");
     }
-    personMapper.deleteById(p.getId());
-    quotaService.releasePerson(g.getTenantId(), genealogyId, userId, 1);
+    if (p.getPurgedAt() == null) {
+      quotaService.releasePerson(g.getTenantId(), genealogyId, userId, 1);
+    }
+    personMapper.physicalDeleteTrash(p.getId());
   }
 
   private Person requirePerson(Long genealogyId, Long personId, boolean allowTrash) {
-    Person p = personMapper.selectById(personId);
+    Person p =
+        allowTrash ? personMapper.selectAnyById(personId) : personMapper.selectById(personId);
     if (p == null || !genealogyId.equals(p.getGenealogyId())) {
       throw new BizException(23001, "人物不存在");
     }
     if (!allowTrash && p.getIsDeleted() != null && p.getIsDeleted() == 1) {
       throw new BizException(23001, "人物不存在");
+    }
+    if (allowTrash && p.getPurgedAt() != null) {
+      throw new BizException(23005, "人物已期满软删除，不可操作");
     }
     return p;
   }

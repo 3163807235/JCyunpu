@@ -176,6 +176,9 @@ public class AttachmentService {
             .eq(Attachment::getGenealogyId, genealogyId)
             .eq(Attachment::getDeletedFlag, trash ? 1 : 0)
             .orderByDesc(Attachment::getId);
+    if (trash) {
+      q.isNull(Attachment::getPurgedAt);
+    }
     if (StringUtils.hasText(attachmentType)) {
       q.eq(Attachment::getAttachmentType, attachmentType.trim());
     }
@@ -225,6 +228,9 @@ public class AttachmentService {
     Long userId = requireUserId();
     accessService.requireActiveWritable(genealogyId, userId);
     Attachment a = requireAttachment(genealogyId, attachmentId, true);
+    if (a.getPurgedAt() != null) {
+      throw new BizException(25031, "附件已期满软删除，不可恢复");
+    }
     LocalDateTime now = LocalDateTime.now();
     int n =
         attachmentMapper.update(
@@ -232,6 +238,7 @@ public class AttachmentService {
             new LambdaUpdateWrapper<Attachment>()
                 .eq(Attachment::getId, a.getId())
                 .eq(Attachment::getGenealogyId, genealogyId)
+                .isNull(Attachment::getPurgedAt)
                 .set(Attachment::getDeletedFlag, 0)
                 .set(Attachment::getDeletedAt, null)
                 .set(Attachment::getUpdatedAt, now));
@@ -245,9 +252,13 @@ public class AttachmentService {
     Long userId = requireUserId();
     Genealogy g = accessService.requireActiveWritable(genealogyId, userId);
     Attachment a = requireAttachment(genealogyId, attachmentId, true);
-    objectStorage.deleteObject(a.getStoragePath());
-    quotaService.releaseStorage(
-        g.getTenantId(), genealogyId, userId, a.getFileSize() == null ? 0 : a.getFileSize());
+    if (a.getPurgedAt() == null) {
+      if (a.getStoragePath() != null) {
+        objectStorage.deleteObject(a.getStoragePath());
+      }
+      quotaService.releaseStorage(
+          g.getTenantId(), genealogyId, userId, a.getFileSize() == null ? 0 : a.getFileSize());
+    }
     attachmentMapper.delete(
         new LambdaQueryWrapper<Attachment>()
             .eq(Attachment::getId, a.getId())
@@ -287,11 +298,12 @@ public class AttachmentService {
       throw new BizException(25030, "附件不存在");
     }
     if (trash != null) {
-      boolean isTrash = a.getDeletedFlag() != null && a.getDeletedFlag() == 1;
+      boolean isTrash =
+          a.getDeletedFlag() != null && a.getDeletedFlag() == 1 && a.getPurgedAt() == null;
       if (trash && !isTrash) {
         throw new BizException(25031, "附件不在回收站");
       }
-      if (!trash && isTrash) {
+      if (!trash && a.getDeletedFlag() != null && a.getDeletedFlag() == 1) {
         throw new BizException(25032, "附件已在回收站");
       }
     }

@@ -40,4 +40,6 @@ public class Person {
   private LocalDateTime updatedAt;
   private Integer isDeleted;
   private LocalDateTime deletedAt;
+  /** 回收站期满释额后填充；前台回收站不可见 */
+  private LocalDateTime purgedAt;
 }

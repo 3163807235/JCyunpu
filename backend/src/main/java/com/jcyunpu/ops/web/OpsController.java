@@ -8,6 +8,9 @@ import com.jcyunpu.ops.dto.OpsDashboardResponse;
 import com.jcyunpu.ops.dto.OpsOrderItemResponse;
 import com.jcyunpu.ops.dto.OpsUserItemResponse;
 import com.jcyunpu.ops.service.OpsService;
+import com.jcyunpu.ops.support.AdminGuard;
+import com.jcyunpu.recycle.dto.RecyclePurgeResult;
+import com.jcyunpu.recycle.service.RecycleBinPurgeService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +29,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class OpsController {
 
   private final OpsService opsService;
+  private final AdminGuard adminGuard;
+  private final RecycleBinPurgeService recycleBinPurgeService;
 
   @GetMapping("/dashboard")
   public ApiResponse<OpsDashboardResponse> dashboard() {
@@ -73,6 +78,13 @@ public class OpsController {
       @RequestParam(required = false) String keyword,
       @RequestParam(required = false) String action) {
     return ApiResponse.ok(opsService.listAudits(current, size, keyword, action));
+  }
+
+  /** 手动触发回收站期满清理（产品 §1.3.1；日常由定时任务执行） */
+  @PostMapping("/jobs/recycle-purge")
+  public ApiResponse<RecyclePurgeResult> recyclePurge() {
+    adminGuard.requireAdmin();
+    return ApiResponse.ok(recycleBinPurgeService.purgeExpired());
   }
 
   private static String clientIp(HttpServletRequest request) {

@@ -13,6 +13,7 @@ public class JcyunpuProperties {
   private final Sms sms = new Sms();
   private final Payment payment = new Payment();
   private final Storage storage = new Storage();
+  private final Recycle recycle = new Recycle();
 
   @Data
   public static class Jwt {
@@ -31,6 +32,17 @@ public class JcyunpuProperties {
   @Data
   public static class Payment {
     private boolean mockEnabled = true;
+  }
+
+  /** 回收站期满 · 产品 §1.3.1；架构 Spring Schedule */
+  @Data
+  public static class Recycle {
+    /** 回收站可恢复天数，期满 auto_purge */
+    private int retentionDays = 30;
+    /** 是否启用定时任务 */
+    private boolean scheduleEnabled = true;
+    /** 默认每天 03:15 */
+    private String cron = "0 15 3 * * ?";
   }
 
   /** 对象存储 · 开仓约定：local 落盘 / minio 预签名 */

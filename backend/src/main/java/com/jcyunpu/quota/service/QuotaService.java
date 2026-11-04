@@ -115,6 +115,24 @@ public class QuotaService {
   /** 彻底删除附件后释放；软删不调用 */
   @Transactional
   public void releaseStorage(Long tenantId, Long genealogyId, Long operatorUserId, long fileSizeBytes) {
+    releaseStorage(tenantId, genealogyId, operatorUserId, fileSizeBytes, "manual_purge", "彻底删除附件");
+  }
+
+  /** 回收站期满自动释存储 · change_type=auto_purge */
+  @Transactional
+  public void releaseStorageAuto(
+      Long tenantId, Long genealogyId, Long operatorUserId, long fileSizeBytes) {
+    releaseStorage(tenantId, genealogyId, operatorUserId, fileSizeBytes, "auto_purge", "回收站期满自动释放附件存储");
+  }
+
+  @Transactional
+  public void releaseStorage(
+      Long tenantId,
+      Long genealogyId,
+      Long operatorUserId,
+      long fileSizeBytes,
+      String changeType,
+      String remark) {
     if (fileSizeBytes <= 0) {
       return;
     }
@@ -138,12 +156,12 @@ public class QuotaService {
     insertTx(
         tenantId,
         "storage",
-        "manual_purge",
+        changeType,
         mb,
         Math.max(0, limit - after),
         genealogyId,
         operatorUserId,
-        "彻底删除附件");
+        remark);
   }
 
   public void assertStorageAvailable(Long tenantId, long fileSizeBytes) {
@@ -164,6 +182,22 @@ public class QuotaService {
 
   @Transactional
   public void releasePerson(Long tenantId, Long genealogyId, Long operatorUserId, int amount) {
+    releasePerson(tenantId, genealogyId, operatorUserId, amount, "manual_purge", "彻底删除人物");
+  }
+
+  @Transactional
+  public void releasePersonAuto(Long tenantId, Long genealogyId, Long operatorUserId, int amount) {
+    releasePerson(tenantId, genealogyId, operatorUserId, amount, "auto_purge", "回收站期满自动释放人物额度");
+  }
+
+  @Transactional
+  public void releasePerson(
+      Long tenantId,
+      Long genealogyId,
+      Long operatorUserId,
+      int amount,
+      String changeType,
+      String remark) {
     if (amount <= 0) {
       return;
     }
@@ -187,12 +221,12 @@ public class QuotaService {
     insertTx(
         tenantId,
         "person",
-        "manual_purge",
+        changeType,
         amount,
         balanceAfter,
         genealogyId,
         operatorUserId,
-        "彻底删除人物");
+        remark);
   }
 
   private void insertTx(

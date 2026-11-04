@@ -75,6 +75,10 @@ jcyunpu:
       access-key: ${MINIO_ACCESS_KEY:minioadmin}
       secret-key: ${MINIO_SECRET_KEY:minioadmin}
       bucket: ${MINIO_BUCKET:jcyunpu}
+  recycle:
+    retention-days: ${RECYCLE_RETENTION_DAYS:30}
+    schedule-enabled: ${RECYCLE_SCHEDULE_ENABLED:true}
+    cron: ${RECYCLE_CRON:0 15 3 * * ?}
 
 logging:
   level:
