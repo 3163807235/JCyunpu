@@ -352,7 +352,11 @@
   }
 
   const onDownload = (row: Api.Layout.PdfJob) => {
-    ElMessage.success(`Mock 下载：${row.downloadUrl || row.id}`)
+    if (!row.downloadUrl) {
+      ElMessage.warning('下载地址未就绪')
+      return
+    }
+    window.open(row.downloadUrl, '_blank')
   }
 
   watch(genealogyId, load, { immediate: true })

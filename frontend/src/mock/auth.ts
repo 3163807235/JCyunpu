@@ -99,6 +99,22 @@ export function isAttachmentMockEnabled(): boolean {
   return isMockEnabled()
 }
 
+/** 归档 / 版本 / PDF · OpenAPI §9 */
+export function isArchiveMockEnabled(): boolean {
+  const v = import.meta.env.VITE_USE_ARCHIVE_MOCK
+  if (v === 'false') return false
+  if (v === 'true') return true
+  return isMockEnabled()
+}
+
+/** 族内只读分享 · OpenAPI §9 share */
+export function isShareMockEnabled(): boolean {
+  const v = import.meta.env.VITE_USE_SHARE_MOCK
+  if (v === 'false') return false
+  if (v === 'true') return true
+  return isMockEnabled()
+}
+
 export async function mockSendSmsCode(phone: string): Promise<void> {
   await delay()
   if (!phone) {

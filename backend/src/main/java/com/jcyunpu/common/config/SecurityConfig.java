@@ -55,6 +55,8 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/genealogy/invite-codes/preview")
                     .permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/s/**", "/api/share/**")
+                    .permitAll()
                     .anyRequest()
                     .authenticated())
         .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);

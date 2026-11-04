@@ -233,7 +233,7 @@
       await ElMessageBox.confirm('撤销后链接立即失效，是否继续？', '撤销分享链接', {
         type: 'warning'
       })
-      await fetchRevokeShareLink(row.id, userId.value)
+      await fetchRevokeShareLink(row.id, userId.value, genealogyId.value)
       ElMessage.success('已撤销')
       await loadLinks()
     } catch (e: any) {

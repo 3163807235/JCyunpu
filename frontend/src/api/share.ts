@@ -1,4 +1,5 @@
-import { isMockEnabled } from '@/mock/auth'
+import request from '@/utils/http'
+import { isShareMockEnabled } from '@/mock/auth'
 import {
   mockCreateShareLink,
   mockGetSharePublicView,
@@ -7,21 +8,33 @@ import {
 } from '@/mock/share'
 
 export function fetchShareLinkList(genealogyId: number) {
-  if (isMockEnabled()) return mockListShareLinks(genealogyId)
-  throw new Error('分享链接列表接口尚未对接后端')
+  if (isShareMockEnabled()) return mockListShareLinks(genealogyId)
+  return request.get<Api.ShareLink.Item[]>({
+    url: `/api/genealogy/${genealogyId}/share-links`
+  })
 }
 
 export function fetchCreateShareLink(params: Api.ShareLink.CreateParams, userId: number) {
-  if (isMockEnabled()) return mockCreateShareLink(params, userId)
-  throw new Error('生成分享链接接口尚未对接后端')
+  if (isShareMockEnabled()) return mockCreateShareLink(params, userId)
+  void userId
+  return request.post<Api.ShareLink.Item>({
+    url: `/api/genealogy/${params.genealogyId}/share-links`,
+    data: { expireDays: params.expireDays }
+  })
 }
 
-export function fetchRevokeShareLink(id: number, userId: number) {
-  if (isMockEnabled()) return mockRevokeShareLink(id, userId)
-  throw new Error('撤销分享链接接口尚未对接后端')
+export function fetchRevokeShareLink(id: number, userId: number, genealogyId?: number) {
+  if (isShareMockEnabled()) return mockRevokeShareLink(id, userId)
+  if (!genealogyId) throw new Error('缺少 genealogyId')
+  void userId
+  return request.del<void>({
+    url: `/api/genealogy/${genealogyId}/share-links/${id}`
+  })
 }
 
 export function fetchSharePublicView(token: string) {
-  if (isMockEnabled()) return mockGetSharePublicView(token)
-  throw new Error('分享浏览接口尚未对接后端')
+  if (isShareMockEnabled()) return mockGetSharePublicView(token)
+  return request.get<Api.ShareLink.PublicView>({
+    url: `/api/s/${encodeURIComponent(token)}`
+  })
 }

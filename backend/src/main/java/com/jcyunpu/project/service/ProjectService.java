@@ -217,6 +217,27 @@ public class ProjectService {
     return toItem(p);
   }
 
+  /**
+   * 发布归档：若尚未 archived，校验 4→5 门禁并落档；已归档则原样返回供写快照。
+   * OpenAPI §9 archive
+   */
+  @Transactional
+  public Project archiveForPublish(Long genealogyId, Long projectId) {
+    Long userId = requireUserId();
+    Genealogy g = accessService.requireOwned(genealogyId, userId);
+    Project p = requireProject(genealogyId, projectId);
+    if (p.getArchivedAt() != null) {
+      return p;
+    }
+    int from = p.getCurrentStage() == null ? 1 : p.getCurrentStage();
+    if (from != 4) {
+      throw new BizException(24015, "请先推进至智能排版并锁定版式后再归档");
+    }
+    assertCanAdvance(g, p, 4, 5);
+    applyAdvance(g, p, 4, 5);
+    return p;
+  }
+
   /** 简易模式：排版期活数据变更后一键确认（批量 review_status=1，清 layout_dirty） */
   @Transactional
   public ProjectItemResponse confirmDirty(Long genealogyId, Long projectId) {

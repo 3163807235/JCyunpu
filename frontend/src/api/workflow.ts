@@ -1,5 +1,5 @@
 import request from '@/utils/http'
-import { isWorkflowMockEnabled } from '@/mock/auth'
+import { isArchiveMockEnabled, isWorkflowMockEnabled } from '@/mock/auth'
 import {
   mockCreatePdfJob,
   mockDiejiPreview,
@@ -18,6 +18,15 @@ import {
   canAdvanceToArchive,
   canAdvanceToLayout
 } from '@/mock/workflow'
+
+async function resolveActiveProjectId(genealogyId: number): Promise<number> {
+  const list = await request.get<Array<{ id: number; archived?: boolean }>>({
+    url: `/api/genealogy/${genealogyId}/projects`
+  })
+  const active = (list || []).find((x) => !x.archived) || list?.[0]
+  if (!active?.id) throw new Error('请先创建修谱项目')
+  return active.id
+}
 
 export function fetchPendingReview(genealogyId: number) {
   if (isWorkflowMockEnabled()) return mockListPendingReview(genealogyId)
@@ -61,15 +70,25 @@ export function fetchFinalPass(genealogyId: number) {
 
 export function fetchLayoutState(genealogyId: number) {
   if (isWorkflowMockEnabled()) return mockGetLayoutState(genealogyId)
-  // 排版态由活跃项目字段承载；完整 layout state 后续对接
-  return request.get<Api.Genealogy.ProjectInfo>({ url: `/api/genealogy/${genealogyId}/project` }).then(
-    (p) => ({
-      layoutType: (p.layoutType as Api.Layout.LayoutType) || 'dieji',
-      locked: !!p.layoutLocked,
-      pageCount: 0,
-      pdfJobs: [] as Api.Layout.PdfJob[]
-    })
-  )
+  return Promise.all([
+    request.get<Api.Genealogy.ProjectInfo>({ url: `/api/genealogy/${genealogyId}/project` }),
+    isArchiveMockEnabled()
+      ? Promise.resolve([] as Api.Layout.PdfJob[])
+      : request.get<Api.Layout.PdfJob[]>({ url: `/api/genealogy/${genealogyId}/pdf-jobs` })
+  ]).then(([p, jobs]) => ({
+    layoutType: (p.layoutType as Api.Layout.LayoutType) || 'dieji',
+    locked: !!p.layoutLocked,
+    pageCount: 0,
+    pdfJobs: (jobs || []).map((j: any) => ({
+      id: j.id,
+      genealogyId: j.genealogyId ?? genealogyId,
+      status: j.status,
+      progress: j.progress ?? 0,
+      downloadUrl: j.downloadUrl,
+      createdAt: j.createdAt,
+      finishedAt: j.finishedAt
+    })) as Api.Layout.PdfJob[]
+  }))
 }
 
 export function fetchSetLayoutType(genealogyId: number, layoutType: Api.Layout.LayoutType) {
@@ -102,9 +121,21 @@ export function fetchUnlockLayout(genealogyId: number) {
   throw new Error('请通过「回退至校对」解锁版式')
 }
 
-export function fetchCreatePdfJob(genealogyId: number) {
-  if (isWorkflowMockEnabled()) return mockCreatePdfJob(genealogyId)
-  throw new Error('PDF 任务接口尚未对接')
+export async function fetchCreatePdfJob(genealogyId: number) {
+  if (isArchiveMockEnabled()) return mockCreatePdfJob(genealogyId)
+  const projectId = await resolveActiveProjectId(genealogyId)
+  const job = await request.post<Api.Layout.PdfJob>({
+    url: `/api/genealogy/${genealogyId}/projects/${projectId}/pdf`
+  })
+  return {
+    id: job.id,
+    genealogyId: job.genealogyId ?? genealogyId,
+    status: job.status,
+    progress: job.progress ?? 0,
+    downloadUrl: job.downloadUrl,
+    createdAt: job.createdAt,
+    finishedAt: job.finishedAt
+  } as Api.Layout.PdfJob
 }
 
 export function fetchDiejiPreview(genealogyId: number) {
@@ -113,17 +144,24 @@ export function fetchDiejiPreview(genealogyId: number) {
 }
 
 export function fetchSnapshots(genealogyId: number) {
-  if (isWorkflowMockEnabled()) return mockListSnapshots(genealogyId)
-  throw new Error('版本快照接口尚未对接')
+  if (isArchiveMockEnabled()) return mockListSnapshots(genealogyId)
+  return request.get<Api.Archive.Snapshot[]>({
+    url: `/api/genealogy/${genealogyId}/versions`
+  })
 }
 
-export function fetchPublishArchive(
+export async function fetchPublishArchive(
   genealogyId: number,
   privacy: Api.Genealogy.Privacy,
   genealogyName: string
 ) {
-  if (isWorkflowMockEnabled()) return mockPublishArchive(genealogyId, privacy, genealogyName)
-  throw new Error('发布归档接口尚未对接')
+  if (isArchiveMockEnabled()) return mockPublishArchive(genealogyId, privacy, genealogyName)
+  const projectId = await resolveActiveProjectId(genealogyId)
+  void genealogyName
+  return request.post<Api.Archive.Snapshot>({
+    url: `/api/genealogy/${genealogyId}/projects/${projectId}/archive`,
+    data: { privacy }
+  })
 }
 
 /** 客户端预检；关 Mock 时交由服务端门禁，避免读本地假状态 */
