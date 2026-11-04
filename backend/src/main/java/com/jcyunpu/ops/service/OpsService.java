@@ -1,0 +1,502 @@
+package com.jcyunpu.ops.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jcyunpu.attachment.entity.Attachment;
+import com.jcyunpu.attachment.mapper.AttachmentMapper;
+import com.jcyunpu.audit.entity.OperationLog;
+import com.jcyunpu.audit.mapper.OperationLogMapper;
+import com.jcyunpu.common.api.PageResult;
+import com.jcyunpu.common.exception.BizException;
+import com.jcyunpu.common.util.DateTimes;
+import com.jcyunpu.genealogy.entity.Genealogy;
+import com.jcyunpu.genealogy.mapper.GenealogyMapper;
+import com.jcyunpu.ops.dto.FreezeUserRequest;
+import com.jcyunpu.ops.dto.OpsAuditItemResponse;
+import com.jcyunpu.ops.dto.OpsDashboardResponse;
+import com.jcyunpu.ops.dto.OpsOrderItemResponse;
+import com.jcyunpu.ops.dto.OpsUserItemResponse;
+import com.jcyunpu.ops.support.AdminGuard;
+import com.jcyunpu.order.entity.Order;
+import com.jcyunpu.order.mapper.OrderMapper;
+import com.jcyunpu.person.entity.Person;
+import com.jcyunpu.person.mapper.PersonMapper;
+import com.jcyunpu.project.entity.Project;
+import com.jcyunpu.project.mapper.ProjectMapper;
+import com.jcyunpu.subscription.catalog.PlanCatalog;
+import com.jcyunpu.subscription.dto.PlanOptionResponse;
+import com.jcyunpu.subscription.entity.Subscription;
+import com.jcyunpu.subscription.mapper.SubscriptionMapper;
+import com.jcyunpu.tenant.entity.Tenant;
+import com.jcyunpu.tenant.mapper.TenantMapper;
+import com.jcyunpu.user.entity.UserAccount;
+import com.jcyunpu.user.mapper.UserAccountMapper;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+/**
+ * 运营后台 · OpenAPI §13；产品 §2.3（禁删用户，仅冻结/解冻；审计只增）
+ */
+@Service
+@RequiredArgsConstructor
+public class OpsService {
+
+  private final AdminGuard adminGuard;
+  private final UserAccountMapper userAccountMapper;
+  private final TenantMapper tenantMapper;
+  private final SubscriptionMapper subscriptionMapper;
+  private final OrderMapper orderMapper;
+  private final GenealogyMapper genealogyMapper;
+  private final PersonMapper personMapper;
+  private final ProjectMapper projectMapper;
+  private final AttachmentMapper attachmentMapper;
+  private final OperationLogMapper operationLogMapper;
+  private final ObjectMapper objectMapper;
+
+  public OpsDashboardResponse dashboard() {
+    adminGuard.requireAdmin();
+    long userTotal = userAccountMapper.selectCount(null);
+    long genealogyTotal =
+        genealogyMapper.selectCount(
+            new LambdaQueryWrapper<Genealogy>().ne(Genealogy::getStatus, 3));
+    long personTotal =
+        personMapper.selectCount(new LambdaQueryWrapper<Person>().eq(Person::getIsDeleted, 0));
+
+    List<Attachment> atts =
+        attachmentMapper.selectList(
+            new LambdaQueryWrapper<Attachment>().select(Attachment::getFileSize));
+    long bytes =
+        atts.stream().map(Attachment::getFileSize).filter(Objects::nonNull).mapToLong(Long::longValue).sum();
+    double storageMb =
+        BigDecimal.valueOf(bytes)
+            .divide(BigDecimal.valueOf(1024L * 1024L), 2, RoundingMode.HALF_UP)
+            .doubleValue();
+
+    LocalDateTime monthStart = YearMonth.now().atDay(1).atStartOfDay();
+    List<Order> monthPaid =
+        orderMapper.selectList(
+            new LambdaQueryWrapper<Order>()
+                .eq(Order::getPaymentStatus, 1)
+                .ge(Order::getPaidAt, monthStart));
+    double monthAmount =
+        monthPaid.stream()
+            .map(Order::getAmount)
+            .filter(Objects::nonNull)
+            .mapToDouble(BigDecimal::doubleValue)
+            .sum();
+
+    long paidUserCount =
+        subscriptionMapper.selectCount(
+            new LambdaQueryWrapper<Subscription>()
+                .eq(Subscription::getStatus, 1)
+                .ne(Subscription::getPlanType, "trial"));
+
+    Set<Long> ownerIds =
+        genealogyMapper
+            .selectList(
+                new LambdaQueryWrapper<Genealogy>()
+                    .ne(Genealogy::getStatus, 3)
+                    .select(Genealogy::getOwnerUserId))
+            .stream()
+            .map(Genealogy::getOwnerUserId)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+
+    Map<Integer, Long> stageCounts = new LinkedHashMap<>();
+    for (int i = 1; i <= 5; i++) {
+      stageCounts.put(i, 0L);
+    }
+    List<Project> projects = projectMapper.selectList(null);
+    for (Project p : projects) {
+      int stage = p.getCurrentStage() == null ? 1 : p.getCurrentStage();
+      if (stage < 1 || stage > 5) {
+        continue;
+      }
+      stageCounts.merge(stage, 1L, Long::sum);
+    }
+
+    LocalDateTime now = LocalDateTime.now();
+    LocalDateTime soon = now.plusDays(7);
+    long expireSoon =
+        subscriptionMapper.selectCount(
+            new LambdaQueryWrapper<Subscription>()
+                .eq(Subscription::getStatus, 1)
+                .ge(Subscription::getExpireDate, now)
+                .le(Subscription::getExpireDate, soon));
+    long exhausted =
+        subscriptionMapper.selectCount(
+            new LambdaQueryWrapper<Subscription>()
+                .eq(Subscription::getStatus, 1)
+                .apply("person_used >= person_quota"));
+
+    return OpsDashboardResponse.builder()
+        .userTotal(userTotal)
+        .activeGenealogyUsers((long) ownerIds.size())
+        .genealogyTotal(genealogyTotal)
+        .personTotal(personTotal)
+        .storageUsedMb(storageMb)
+        .orderMonthCount((long) monthPaid.size())
+        .orderMonthAmount(monthAmount)
+        .paidUserCount(paidUserCount)
+        .stageCounts(stageCounts)
+        .expireSoonCount(expireSoon)
+        .quotaExhaustedCount(exhausted)
+        .build();
+  }
+
+  public PageResult<OpsUserItemResponse> listUsers(
+      long current, long size, String keyword, String status, String planType) {
+    adminGuard.requireAdmin();
+    LambdaQueryWrapper<UserAccount> q =
+        new LambdaQueryWrapper<UserAccount>().orderByDesc(UserAccount::getCreatedAt);
+    if (StringUtils.hasText(keyword)) {
+      String kw = keyword.trim();
+      q.and(
+          w ->
+              w.like(UserAccount::getNickname, kw)
+                  .or()
+                  .like(UserAccount::getPhone, kw)
+                  .or()
+                  .eq(UserAccount::getId, parseLongOrNeg(kw)));
+    }
+    if ("frozen".equalsIgnoreCase(status)) {
+      q.eq(UserAccount::getStatus, 2);
+    } else if ("normal".equalsIgnoreCase(status)) {
+      q.eq(UserAccount::getStatus, 1);
+    }
+    Page<UserAccount> page = userAccountMapper.selectPage(new Page<>(current, size), q);
+    List<OpsUserItemResponse> records =
+        page.getRecords().stream()
+            .map(this::toUserItem)
+            .filter(u -> matchPlan(u, planType))
+            .toList();
+    // planType 过滤在内存：若过滤导致本页偏少可接受（MVP）
+    if (StringUtils.hasText(planType)) {
+      // 重新全量过滤分页更准但成本高；对小数据 MVP 用二次查询
+      List<UserAccount> all = userAccountMapper.selectList(q);
+      List<OpsUserItemResponse> filtered =
+          all.stream().map(this::toUserItem).filter(u -> matchPlan(u, planType)).toList();
+      long total = filtered.size();
+      long from = Math.max(0, (current - 1) * size);
+      List<OpsUserItemResponse> slice =
+          filtered.stream().skip(from).limit(size).toList();
+      return new PageResult<>(current, size, total, slice);
+    }
+    return new PageResult<>(page.getCurrent(), page.getSize(), page.getTotal(), records);
+  }
+
+  @Transactional
+  public OpsUserItemResponse freeze(Long userId, FreezeUserRequest req, String ip, String ua) {
+    UserAccount admin = adminGuard.requireAdmin();
+    if (admin.getId().equals(userId)) {
+      throw new BizException(27001, "不能冻结当前登录管理员");
+    }
+    UserAccount user = userAccountMapper.selectById(userId);
+    if (user == null) {
+      throw new BizException(27002, "用户不存在");
+    }
+    if (user.getStatus() != null && user.getStatus() == 2) {
+      throw new BizException(27003, "用户已冻结");
+    }
+    String reason = req.getReason().trim();
+    LocalDateTime now = LocalDateTime.now();
+    user.setStatus(2);
+    user.setUpdatedAt(now);
+    userAccountMapper.updateById(user);
+
+    Tenant tenant = tenantMapper.selectById(user.getTenantId());
+    if (tenant != null) {
+      tenant.setStatus(2);
+      tenant.setFrozenReason(reason);
+      tenant.setFrozenAt(now);
+      tenant.setUpdatedAt(now);
+      tenantMapper.updateById(tenant);
+    }
+
+    writeAdminLog(
+        admin,
+        "user.freeze",
+        "user",
+        userId,
+        "冻结用户「" + user.getNickname() + "」",
+        Map.of("reason", reason),
+        ip,
+        ua);
+    return toUserItem(user);
+  }
+
+  @Transactional
+  public OpsUserItemResponse unfreeze(Long userId, String ip, String ua) {
+    UserAccount admin = adminGuard.requireAdmin();
+    UserAccount user = userAccountMapper.selectById(userId);
+    if (user == null) {
+      throw new BizException(27002, "用户不存在");
+    }
+    if (user.getStatus() == null || user.getStatus() != 2) {
+      throw new BizException(27004, "用户未冻结");
+    }
+    LocalDateTime now = LocalDateTime.now();
+    user.setStatus(1);
+    user.setUpdatedAt(now);
+    userAccountMapper.updateById(user);
+
+    Tenant tenant = tenantMapper.selectById(user.getTenantId());
+    if (tenant != null) {
+      tenant.setStatus(1);
+      tenant.setFrozenReason(null);
+      tenant.setFrozenAt(null);
+      tenant.setUpdatedAt(now);
+      tenantMapper.updateById(tenant);
+    }
+
+    writeAdminLog(
+        admin,
+        "user.unfreeze",
+        "user",
+        userId,
+        "解冻用户「" + user.getNickname() + "」",
+        null,
+        ip,
+        ua);
+    return toUserItem(user);
+  }
+
+  public PageResult<OpsOrderItemResponse> listOrders(long current, long size, Integer paymentStatus) {
+    adminGuard.requireAdmin();
+    LambdaQueryWrapper<Order> q =
+        new LambdaQueryWrapper<Order>().orderByDesc(Order::getCreatedAt);
+    if (paymentStatus != null) {
+      q.eq(Order::getPaymentStatus, paymentStatus);
+    }
+    Page<Order> page = orderMapper.selectPage(new Page<>(current, size), q);
+    List<OpsOrderItemResponse> records =
+        page.getRecords().stream().map(this::toOrderItem).toList();
+    return new PageResult<>(page.getCurrent(), page.getSize(), page.getTotal(), records);
+  }
+
+  public PageResult<OpsAuditItemResponse> listAudits(
+      long current, long size, String keyword, String action) {
+    adminGuard.requireAdmin();
+    LambdaQueryWrapper<OperationLog> q =
+        new LambdaQueryWrapper<OperationLog>()
+            .eq(OperationLog::getLogCategory, "admin")
+            .orderByDesc(OperationLog::getCreatedAt);
+    if (StringUtils.hasText(action)) {
+      q.eq(OperationLog::getAction, action.trim());
+    }
+    if (StringUtils.hasText(keyword)) {
+      String kw = keyword.trim();
+      q.and(
+          w ->
+              w.like(OperationLog::getChangeSummary, kw)
+                  .or()
+                  .like(OperationLog::getAction, kw));
+    }
+    Page<OperationLog> page = operationLogMapper.selectPage(new Page<>(current, size), q);
+    // 补管理员昵称过滤：关键词含管理员名时二次过滤
+    Map<Long, String> nameCache = new HashMap<>();
+    List<OpsAuditItemResponse> records =
+        page.getRecords().stream().map(l -> toAuditItem(l, nameCache)).toList();
+    if (StringUtils.hasText(keyword)) {
+      String kw = keyword.trim().toLowerCase(Locale.ROOT);
+      List<OperationLog> all = operationLogMapper.selectList(q);
+      List<OpsAuditItemResponse> filtered =
+          all.stream()
+              .map(l -> toAuditItem(l, nameCache))
+              .filter(
+                  a ->
+                      (a.getSummary() != null && a.getSummary().toLowerCase(Locale.ROOT).contains(kw))
+                          || (a.getAdminName() != null
+                              && a.getAdminName().toLowerCase(Locale.ROOT).contains(kw))
+                          || (a.getAction() != null
+                              && a.getAction().toLowerCase(Locale.ROOT).contains(kw)))
+              .toList();
+      long total = filtered.size();
+      long from = Math.max(0, (current - 1) * size);
+      return new PageResult<>(
+          current, size, total, filtered.stream().skip(from).limit(size).toList());
+    }
+    return new PageResult<>(page.getCurrent(), page.getSize(), page.getTotal(), records);
+  }
+
+  private void writeAdminLog(
+      UserAccount admin,
+      String action,
+      String targetType,
+      Long targetId,
+      String summary,
+      Map<String, ?> detail,
+      String ip,
+      String ua) {
+    OperationLog log = new OperationLog();
+    log.setAdminUserId(admin.getId());
+    log.setOperatorUserId(admin.getId());
+    log.setLogCategory("admin");
+    log.setAction(action);
+    log.setTargetType(targetType);
+    log.setTargetId(targetId);
+    log.setChangeSummary(summary);
+    if (detail != null) {
+      try {
+        log.setChangeDetail(objectMapper.writeValueAsString(detail));
+      } catch (Exception e) {
+        log.setChangeDetail(null);
+      }
+    }
+    log.setIpAddress(StringUtils.hasText(ip) ? ip : "0.0.0.0");
+    log.setUserAgent(ua);
+    log.setCreatedAt(LocalDateTime.now());
+    operationLogMapper.insert(log);
+  }
+
+  private OpsUserItemResponse toUserItem(UserAccount user) {
+    Subscription sub =
+        subscriptionMapper.selectOne(
+            new LambdaQueryWrapper<Subscription>()
+                .eq(Subscription::getTenantId, user.getTenantId())
+                .eq(Subscription::getStatus, 1)
+                .orderByDesc(Subscription::getExpireDate)
+                .last("LIMIT 1"));
+    if (sub == null) {
+      sub =
+          subscriptionMapper.selectOne(
+              new LambdaQueryWrapper<Subscription>()
+                  .eq(Subscription::getTenantId, user.getTenantId())
+                  .orderByDesc(Subscription::getId)
+                  .last("LIMIT 1"));
+    }
+    String planType = sub == null ? "trial" : sub.getPlanType();
+    String uiPlan = toUiPlanType(planType);
+    String planName =
+        PlanCatalog.findPlan(planType).map(PlanOptionResponse::getName).orElse(planType);
+    Tenant tenant = tenantMapper.selectById(user.getTenantId());
+    boolean frozen =
+        (user.getStatus() != null && user.getStatus() == 2)
+            || (tenant != null && tenant.getStatus() != null && tenant.getStatus() == 2);
+    return OpsUserItemResponse.builder()
+        .id(user.getId())
+        .nickName(user.getNickname())
+        .phone(user.getPhone())
+        .registeredAt(DateTimes.format(user.getCreatedAt()))
+        .planType(uiPlan)
+        .planName(planName)
+        .expireAt(sub == null ? null : DateTimes.format(sub.getExpireDate()))
+        .personUsed(sub == null || sub.getPersonUsed() == null ? 0 : sub.getPersonUsed())
+        .personLimit(sub == null || sub.getPersonQuota() == null ? 0 : sub.getPersonQuota())
+        .storageUsedMb(sub == null || sub.getStorageUsedMb() == null ? 0 : sub.getStorageUsedMb())
+        .storageLimitMb(
+            sub == null || sub.getStorageQuotaMb() == null ? 0 : sub.getStorageQuotaMb())
+        .status(frozen ? "frozen" : "normal")
+        .freezeReason(tenant == null ? null : tenant.getFrozenReason())
+        .build();
+  }
+
+  private OpsOrderItemResponse toOrderItem(Order order) {
+    String nick = null;
+    String phone = null;
+    if (order.getCreatedBy() != null) {
+      UserAccount u = userAccountMapper.selectById(order.getCreatedBy());
+      if (u != null) {
+        nick = u.getNickname();
+        phone = u.getPhone();
+      }
+    }
+    Map<String, Integer> granted = null;
+    if (StringUtils.hasText(order.getGrantedQuota())) {
+      try {
+        granted = objectMapper.readValue(order.getGrantedQuota(), new TypeReference<>() {});
+      } catch (Exception ignored) {
+        // ignore
+      }
+    }
+    return OpsOrderItemResponse.builder()
+        .id(order.getId())
+        .orderNo(order.getOrderNo())
+        .productType(order.getProductType())
+        .productName(order.getProductName())
+        .amount(order.getAmount() == null ? 0d : order.getAmount().doubleValue())
+        .paymentMethod(order.getPaymentMethod())
+        .paymentStatus(order.getPaymentStatus())
+        .paidAt(DateTimes.format(order.getPaidAt()))
+        .createdAt(DateTimes.format(order.getCreatedAt()))
+        .grantedQuota(granted)
+        .userNick(nick)
+        .userPhone(phone)
+        .build();
+  }
+
+  private OpsAuditItemResponse toAuditItem(OperationLog log, Map<Long, String> nameCache) {
+    String adminName = "管理员";
+    if (log.getAdminUserId() != null) {
+      adminName =
+          nameCache.computeIfAbsent(
+              log.getAdminUserId(),
+              id -> {
+                UserAccount u = userAccountMapper.selectById(id);
+                if (u == null) return "管理员";
+                return StringUtils.hasText(u.getNickname()) ? u.getNickname() : u.getPhone();
+              });
+    }
+    Map<String, Object> detail = null;
+    if (StringUtils.hasText(log.getChangeDetail())) {
+      try {
+        detail = objectMapper.readValue(log.getChangeDetail(), new TypeReference<>() {});
+      } catch (Exception ignored) {
+        detail = Map.of("raw", log.getChangeDetail());
+      }
+    }
+    return OpsAuditItemResponse.builder()
+        .id(log.getId())
+        .adminName(adminName)
+        .action(log.getAction())
+        .targetType(log.getTargetType())
+        .targetId(log.getTargetId())
+        .summary(log.getChangeSummary())
+        .detail(detail)
+        .ipAddress(log.getIpAddress())
+        .createdAt(DateTimes.format(log.getCreatedAt()))
+        .build();
+  }
+
+  private static String toUiPlanType(String planType) {
+    if ("professional".equalsIgnoreCase(planType)) {
+      return "pro";
+    }
+    return planType == null ? "trial" : planType;
+  }
+
+  private static boolean matchPlan(OpsUserItemResponse u, String planType) {
+    if (!StringUtils.hasText(planType)) {
+      return true;
+    }
+    String want = planType.trim().toLowerCase(Locale.ROOT);
+    if ("professional".equals(want)) {
+      want = "pro";
+    }
+    return want.equalsIgnoreCase(u.getPlanType());
+  }
+
+  private static long parseLongOrNeg(String s) {
+    try {
+      return Long.parseLong(s);
+    } catch (Exception e) {
+      return -1L;
+    }
+  }
+}

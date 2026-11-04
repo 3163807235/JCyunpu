@@ -1,4 +1,5 @@
-import { isMockEnabled } from '@/mock/auth'
+import request from '@/utils/http'
+import { isOpsMockEnabled } from '@/mock/auth'
 import {
   mockOpsAuditList,
   mockOpsDashboard,
@@ -15,8 +16,8 @@ import {
 export type { OpsAccountStatus, OpsAuditItem, OpsDashboardStats, OpsUserItem }
 
 export function fetchOpsDashboard() {
-  if (isMockEnabled()) return mockOpsDashboard()
-  throw new Error('运营工作台接口尚未对接后端')
+  if (isOpsMockEnabled()) return mockOpsDashboard()
+  return request.get<OpsDashboardStats>({ url: '/api/ops/dashboard' })
 }
 
 export function fetchOpsUserList(params: {
@@ -26,23 +27,40 @@ export function fetchOpsUserList(params: {
   status?: OpsAccountStatus | ''
   planType?: string
 }) {
-  if (isMockEnabled()) return mockOpsUserList(params)
-  throw new Error('运营用户列表接口尚未对接后端')
+  if (isOpsMockEnabled()) return mockOpsUserList(params)
+  return request.get<Api.Common.PaginatedResponse<OpsUserItem>>({
+    url: '/api/ops/users',
+    params
+  })
 }
 
 export function fetchOpsFreezeUser(id: number, reason: string, adminName: string) {
-  if (isMockEnabled()) return mockOpsFreezeUser(id, reason, adminName)
-  throw new Error('冻结用户接口尚未对接后端')
+  if (isOpsMockEnabled()) return mockOpsFreezeUser(id, reason, adminName)
+  void adminName
+  return request.post<OpsUserItem>({
+    url: `/api/ops/users/${id}/freeze`,
+    data: { reason }
+  })
 }
 
 export function fetchOpsUnfreezeUser(id: number, adminName: string) {
-  if (isMockEnabled()) return mockOpsUnfreezeUser(id, adminName)
-  throw new Error('解冻用户接口尚未对接后端')
+  if (isOpsMockEnabled()) return mockOpsUnfreezeUser(id, adminName)
+  void adminName
+  return request.post<OpsUserItem>({
+    url: `/api/ops/users/${id}/unfreeze`
+  })
 }
 
 export function fetchOpsOrderList(params?: Api.Subscription.OrderListParams) {
-  if (isMockEnabled()) return mockOpsOrderList(params)
-  throw new Error('运营订单列表接口尚未对接后端')
+  if (isOpsMockEnabled()) return mockOpsOrderList(params)
+  return request.get<
+    Api.Common.PaginatedResponse<
+      Api.Subscription.OrderItem & { userNick?: string; userPhone?: string }
+    >
+  >({
+    url: '/api/ops/orders',
+    params
+  })
 }
 
 export function fetchOpsAuditList(params: {
@@ -51,6 +69,9 @@ export function fetchOpsAuditList(params: {
   keyword?: string
   action?: string
 }) {
-  if (isMockEnabled()) return mockOpsAuditList(params)
-  throw new Error('审计日志接口尚未对接后端')
+  if (isOpsMockEnabled()) return mockOpsAuditList(params)
+  return request.get<Api.Common.PaginatedResponse<OpsAuditItem>>({
+    url: '/api/ops/audit-logs',
+    params
+  })
 }
