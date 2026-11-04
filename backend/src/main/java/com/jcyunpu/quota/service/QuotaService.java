@@ -82,6 +82,86 @@ public class QuotaService {
         tenantId, "person", "consume", -amount, balanceAfter, genealogyId, operatorUserId, "新增人物");
   }
 
+  /** 存储额度：fileSizeBytes 折算 MB（向上取整至少 1 当 >0） */
+  @Transactional
+  public void consumeStorage(Long tenantId, Long genealogyId, Long operatorUserId, long fileSizeBytes) {
+    if (fileSizeBytes <= 0) {
+      return;
+    }
+    int mb = bytesToMbCeil(fileSizeBytes);
+    Subscription sub = requireActiveSubscription(tenantId);
+    int used = sub.getStorageUsedMb() == null ? 0 : sub.getStorageUsedMb();
+    int limit = sub.getStorageQuotaMb() == null ? 0 : sub.getStorageQuotaMb();
+    if (used + mb > limit) {
+      throw new BizException(22005, "存储额度不足，请先扩容");
+    }
+    int after = used + mb;
+    sub.setStorageUsedMb(after);
+    sub.setUpdatedAt(LocalDateTime.now());
+    if (subscriptionMapper.updateById(sub) != 1) {
+      throw new BizException(22004, "额度扣减失败，请重试");
+    }
+    insertTx(
+        tenantId,
+        "storage",
+        "consume",
+        -mb,
+        Math.max(0, limit - after),
+        genealogyId,
+        operatorUserId,
+        "上传附件");
+  }
+
+  /** 彻底删除附件后释放；软删不调用 */
+  @Transactional
+  public void releaseStorage(Long tenantId, Long genealogyId, Long operatorUserId, long fileSizeBytes) {
+    if (fileSizeBytes <= 0) {
+      return;
+    }
+    int mb = bytesToMbCeil(fileSizeBytes);
+    Subscription sub =
+        subscriptionMapper.selectOne(
+            new LambdaQueryWrapper<Subscription>()
+                .eq(Subscription::getTenantId, tenantId)
+                .eq(Subscription::getStatus, 1)
+                .orderByDesc(Subscription::getExpireDate)
+                .last("LIMIT 1"));
+    if (sub == null) {
+      return;
+    }
+    int used = sub.getStorageUsedMb() == null ? 0 : sub.getStorageUsedMb();
+    int after = Math.max(0, used - mb);
+    sub.setStorageUsedMb(after);
+    sub.setUpdatedAt(LocalDateTime.now());
+    subscriptionMapper.updateById(sub);
+    int limit = sub.getStorageQuotaMb() == null ? 0 : sub.getStorageQuotaMb();
+    insertTx(
+        tenantId,
+        "storage",
+        "manual_purge",
+        mb,
+        Math.max(0, limit - after),
+        genealogyId,
+        operatorUserId,
+        "彻底删除附件");
+  }
+
+  public void assertStorageAvailable(Long tenantId, long fileSizeBytes) {
+    Subscription sub = requireActiveSubscription(tenantId);
+    int used = sub.getStorageUsedMb() == null ? 0 : sub.getStorageUsedMb();
+    int limit = sub.getStorageQuotaMb() == null ? 0 : sub.getStorageQuotaMb();
+    int need = bytesToMbCeil(fileSizeBytes);
+    if (used + need > limit) {
+      throw new BizException(22005, "存储额度不足，请先扩容");
+    }
+  }
+
+  private static int bytesToMbCeil(long bytes) {
+    if (bytes <= 0) return 0;
+    long mb = (bytes + 1024L * 1024L - 1) / (1024L * 1024L);
+    return (int) Math.max(1, mb);
+  }
+
   @Transactional
   public void releasePerson(Long tenantId, Long genealogyId, Long operatorUserId, int amount) {
     if (amount <= 0) {

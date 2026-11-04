@@ -12,6 +12,7 @@ public class JcyunpuProperties {
   private final Jwt jwt = new Jwt();
   private final Sms sms = new Sms();
   private final Payment payment = new Payment();
+  private final Storage storage = new Storage();
 
   @Data
   public static class Jwt {
@@ -30,5 +31,22 @@ public class JcyunpuProperties {
   @Data
   public static class Payment {
     private boolean mockEnabled = true;
+  }
+
+  /** 对象存储 · 开仓约定：local 落盘 / minio 预签名 */
+  @Data
+  public static class Storage {
+    /** local | minio */
+    private String type = "local";
+    private String localRoot = "./data/objects";
+    private final Minio minio = new Minio();
+
+    @Data
+    public static class Minio {
+      private String endpoint = "http://127.0.0.1:9000";
+      private String accessKey = "minioadmin";
+      private String secretKey = "minioadmin";
+      private String bucket = "jcyunpu";
+    }
   }
 }

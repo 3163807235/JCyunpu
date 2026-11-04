@@ -184,7 +184,11 @@
   const previewVisible = ref(false)
   const previewItem = ref<Api.Attachment.Item | null>(null)
   const previewSrc = computed(
-    () => previewItem.value?.contentDataUrl || previewItem.value?.thumbnailPath || ''
+    () =>
+      previewItem.value?.contentDataUrl ||
+      previewItem.value?.thumbnailPath ||
+      (previewItem.value?.fileType === 'image' ? previewItem.value?.downloadUrl : '') ||
+      ''
   )
 
   const trashVisible = ref(false)
@@ -307,7 +311,7 @@
             {
               link: true,
               type: 'primary',
-              disabled: !(row.contentDataUrl || row.thumbnailPath),
+              disabled: !(row.contentDataUrl || row.downloadUrl || row.thumbnailPath),
               onClick: () => downloadItem(row)
             },
             () => '下载'
@@ -374,14 +378,6 @@
         ])
     }
   ])
-
-  const readAsDataUrl = (file: File) =>
-    new Promise<string>((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(String(reader.result || ''))
-      reader.onerror = () => reject(new Error('读取文件失败'))
-      reader.readAsDataURL(file)
-    })
 
   const makeThumbnail = (file: File): Promise<string | undefined> =>
     new Promise((resolve) => {
@@ -510,10 +506,7 @@
     uploading.value = true
     try {
       const ext = file.name.includes('.') ? file.name.split('.').pop() || '' : ''
-      const [contentDataUrl, thumbnailPath] = await Promise.all([
-        readAsDataUrl(file),
-        makeThumbnail(file)
-      ])
+      const thumbnailPath = await makeThumbnail(file)
       const info = userStore.getUserInfo
       await fetchUploadAttachment(
         {
@@ -523,13 +516,13 @@
           fileExt: ext,
           fileSize: file.size,
           mimeType: file.type,
-          contentDataUrl,
           thumbnailPath
         },
         {
           userId: Number(info.userId) || 10001,
           name: info.nickName || info.userName || '当前用户'
-        }
+        },
+        file
       )
       ElMessage.success('上传成功')
       uploadVisible.value = false
@@ -549,16 +542,40 @@
     previewVisible.value = true
   }
 
-  const downloadItem = (row: Api.Attachment.Item | null) => {
+  const downloadItem = async (row: Api.Attachment.Item | null) => {
     if (!row) return
-    const src = row.contentDataUrl || row.thumbnailPath
+    const src = row.contentDataUrl || row.downloadUrl || row.thumbnailPath
     if (!src) {
-      ElMessage.warning('当前 Mock 未保存完整文件内容，无法下载')
+      ElMessage.warning('暂无下载地址')
+      return
+    }
+    // 相对路径需带鉴权，走 blob 下载
+    if (src.startsWith('/')) {
+      try {
+        const { useUserStore } = await import('@/store/modules/user')
+        const token = useUserStore().accessToken
+        const res = await fetch(src, {
+          headers: token
+            ? { Authorization: token.startsWith('Bearer ') ? token : `Bearer ${token}` }
+            : undefined
+        })
+        if (!res.ok) throw new Error('下载失败')
+        const blob = await res.blob()
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = row.fileName
+        a.click()
+        URL.revokeObjectURL(url)
+      } catch (e: any) {
+        ElMessage.error(e?.message || '下载失败')
+      }
       return
     }
     const a = document.createElement('a')
     a.href = src
     a.download = row.fileName
+    a.target = '_blank'
     a.click()
   }
 
@@ -567,7 +584,7 @@
       await ElMessageBox.confirm(`确定将「${row.fileName}」移入回收站？`, '删除附件', {
         type: 'warning'
       })
-      await fetchSoftDeleteAttachment(row.id)
+      await fetchSoftDeleteAttachment(row.id, genealogyId.value)
       ElMessage.success('已移入回收站（仍占用存储额度）')
       await genealogyStore.refreshFromServer(genealogyId.value)
       await load()
@@ -579,7 +596,7 @@
 
   const restoreItem = async (row: Api.Attachment.Item) => {
     try {
-      await fetchRestoreAttachment(row.id)
+      await fetchRestoreAttachment(row.id, genealogyId.value)
       ElMessage.success('已恢复')
       await genealogyStore.refreshFromServer(genealogyId.value)
       await loadTrash()
@@ -596,7 +613,7 @@
         '彻底删除',
         { type: 'warning', confirmButtonText: '彻底删除' }
       )
-      await fetchPurgeAttachment(row.id)
+      await fetchPurgeAttachment(row.id, genealogyId.value)
       ElMessage.success('已彻底删除并释放额度')
       await refreshSub()
       await loadTrash()

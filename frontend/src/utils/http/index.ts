@@ -70,7 +70,16 @@ axiosInstance.interceptors.request.use(
       request.headers.set('Authorization', value)
     }
 
-    if (request.data && !(request.data instanceof FormData) && !request.headers['Content-Type']) {
+    // 二进制上传（Blob/File）勿 JSON 序列化
+    const isBinary =
+      typeof Blob !== 'undefined' &&
+      (request.data instanceof Blob || request.data instanceof ArrayBuffer)
+    if (
+      request.data &&
+      !(request.data instanceof FormData) &&
+      !isBinary &&
+      !request.headers['Content-Type']
+    ) {
       request.headers.set('Content-Type', 'application/json')
       request.data = JSON.stringify(request.data)
     }

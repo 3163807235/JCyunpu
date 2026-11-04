@@ -520,6 +520,8 @@ declare namespace Api {
       bindPersonId?: number | null
       uploadUserId: number
       uploaderName?: string
+      /** 限时下载/预览地址（相对或预签名） */
+      downloadUrl?: string
       /** Mock：小文件 dataURL，用于预览/下载 */
       contentDataUrl?: string
       createdAt: string

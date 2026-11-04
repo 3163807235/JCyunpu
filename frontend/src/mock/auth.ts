@@ -91,6 +91,14 @@ export function isWorkflowMockEnabled(): boolean {
   return isMockEnabled()
 }
 
+/** 附件 / 资料档案 · OpenAPI §8 */
+export function isAttachmentMockEnabled(): boolean {
+  const v = import.meta.env.VITE_USE_ATTACHMENT_MOCK
+  if (v === 'false') return false
+  if (v === 'true') return true
+  return isMockEnabled()
+}
+
 export async function mockSendSmsCode(phone: string): Promise<void> {
   await delay()
   if (!phone) {

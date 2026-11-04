@@ -67,7 +67,9 @@ jcyunpu:
   payment:
     mock-enabled: ${PAYMENT_MOCK_ENABLED:true}
   storage:
-    type: ${STORAGE_TYPE:minio}
+    # Docker 未起 MinIO 时用 local；有 MinIO 时设 STORAGE_TYPE=minio
+    type: ${STORAGE_TYPE:local}
+    local-root: ${STORAGE_LOCAL_ROOT:./data/objects}
     minio:
       endpoint: ${MINIO_ENDPOINT:http://127.0.0.1:9000}
       access-key: ${MINIO_ACCESS_KEY:minioadmin}

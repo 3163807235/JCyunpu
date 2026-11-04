@@ -16,6 +16,7 @@ import com.jcyunpu.genealogy.mapper.GenealogyMapper;
 import com.jcyunpu.member.entity.GenealogyMember;
 import com.jcyunpu.member.mapper.GenealogyMemberMapper;
 import com.jcyunpu.member.service.InviteCodeService;
+import com.jcyunpu.attachment.service.AttachmentService;
 import com.jcyunpu.person.entity.Person;
 import com.jcyunpu.person.mapper.PersonMapper;
 import com.jcyunpu.project.entity.Project;
@@ -51,6 +52,7 @@ public class GenealogyService {
   private final GenealogyAccessService accessService;
   private final ProjectService projectService;
   private final PersonMapper personMapper;
+  private final AttachmentService attachmentService;
 
   public PageResult<GenealogyItemResponse> list(String scope, String keyword, long current, long size) {
     Long userId = requireUserId();
@@ -343,7 +345,7 @@ public class GenealogyService {
         .livingDesensitize(g.getLivingDesensitize() == null ? 1 : g.getLivingDesensitize())
         .mode(g.getMode())
         .personCount((int) personCount)
-        .attachmentCount(0)
+        .attachmentCount((int) attachmentService.countActive(g.getId()))
         .projectCount((int) projectCount)
         .currentStage(stage)
         .stageSchema(2)
