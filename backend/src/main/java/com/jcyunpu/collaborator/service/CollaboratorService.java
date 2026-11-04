@@ -157,7 +157,7 @@ public class CollaboratorService {
                 ? invitee.getNickname()
                 : "采编·" + phone.substring(phone.length() - 4));
 
-    Collaborator row = reuseInactive ? existing : new Collaborator();
+    Collaborator row = reuseInactive ? Objects.requireNonNull(existing) : new Collaborator();
     row.setGenealogyId(genealogyId);
     row.setUserId(invitee.getId());
     row.setRole(role);
@@ -207,13 +207,13 @@ public class CollaboratorService {
         rows.stream().map(Collaborator::getInvitedBy).filter(Objects::nonNull).collect(Collectors.toSet());
     Map<Long, Genealogy> genealogies = new HashMap<>();
     if (!genealogyIds.isEmpty()) {
-      for (Genealogy g : genealogyMapper.selectBatchIds(genealogyIds)) {
+      for (Genealogy g : genealogyMapper.selectByIds(genealogyIds)) {
         genealogies.put(g.getId(), g);
       }
     }
     Map<Long, UserAccount> inviters = new HashMap<>();
     if (!inviterIds.isEmpty()) {
-      for (UserAccount u : userAccountMapper.selectBatchIds(inviterIds)) {
+      for (UserAccount u : userAccountMapper.selectByIds(inviterIds)) {
         inviters.put(u.getId(), u);
       }
     }
@@ -270,7 +270,7 @@ public class CollaboratorService {
     collaboratorMapper.updateById(row);
   }
 
-  /** @deprecated 谱内 accept 仅保留兼容；正式入口为 /api/user/collaborator-invites/{id}/accept */
+  /** 谱内接受邀请（OpenAPI §4）；另有 /api/user/collaborator-invites/{id}/accept */
   @Transactional
   public CollaboratorItemResponse accept(Long genealogyId, Long collaboratorId) {
     Long userId = requireUserId();
@@ -482,7 +482,7 @@ public class CollaboratorService {
     if (ids.isEmpty()) {
       return map;
     }
-    for (UserAccount u : userAccountMapper.selectBatchIds(ids)) {
+    for (UserAccount u : userAccountMapper.selectByIds(ids)) {
       map.put(u.getId(), u);
     }
     return map;

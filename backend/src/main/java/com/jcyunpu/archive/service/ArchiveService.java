@@ -27,7 +27,6 @@ import com.jcyunpu.storage.ObjectStorage;
 import com.jcyunpu.user.entity.UserAccount;
 import com.jcyunpu.user.mapper.UserAccountMapper;
 import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -122,17 +121,21 @@ public class ArchiveService {
     String layoutType = StringUtils.hasText(p.getLayoutType()) ? p.getLayoutType() : "dieji";
     int batchNo = p.getBatchNo() == null ? 1 : p.getBatchNo();
     String versionName = g.getName() + "·第" + batchNo + "期归档";
-    String summary =
-        StringUtils.hasText(req != null ? req.getSummary() : null)
-            ? req.getSummary().trim()
-            : ("人物 "
-                + personCount
-                + " 人，章节 "
-                + chapterCount
-                + "，关系 "
-                + relationCount
-                + "，版式"
-                + ("dieji".equals(layoutType) ? "牒记式" : layoutType));
+    String summaryRaw = req == null ? null : req.getSummary();
+    String summary;
+    if (summaryRaw != null && StringUtils.hasText(summaryRaw)) {
+      summary = summaryRaw.trim();
+    } else {
+      summary =
+          "人物 "
+              + personCount
+              + " 人，章节 "
+              + chapterCount
+              + "，关系 "
+              + relationCount
+              + "，版式"
+              + ("dieji".equals(layoutType) ? "牒记式" : layoutType);
+    }
 
     LocalDateTime now = LocalDateTime.now();
     VersionSnapshot snap = new VersionSnapshot();

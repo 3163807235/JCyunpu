@@ -59,7 +59,6 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     }
   }
 
-  @SuppressWarnings("unchecked")
   private List<String> readRoles(Claims claims) {
     Object raw = claims.get("roles");
     if (raw instanceof Collection<?> col) {

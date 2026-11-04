@@ -88,7 +88,7 @@ public class QuotaQueryService {
       return Map.of();
     }
     Map<Long, String> map = new HashMap<>();
-    for (Genealogy g : genealogyMapper.selectBatchIds(ids)) {
+    for (Genealogy g : genealogyMapper.selectByIds(ids)) {
       map.put(g.getId(), g.getName());
     }
     return map;
@@ -104,7 +104,7 @@ public class QuotaQueryService {
       return Map.of();
     }
     Map<Long, String> map = new HashMap<>();
-    for (UserAccount u : userAccountMapper.selectBatchIds(ids)) {
+    for (UserAccount u : userAccountMapper.selectByIds(ids)) {
       String name =
           StringUtils.hasText(u.getNickname()) ? u.getNickname() : "用户" + u.getId();
       map.put(u.getId(), name);

@@ -124,7 +124,7 @@ public class ProjectService {
   @Transactional
   public ProjectItemResponse update(Long genealogyId, Long projectId, ProjectSaveRequest req) {
     Long userId = requireUserId();
-    Genealogy g = accessService.requireOwned(genealogyId, userId);
+    accessService.requireOwned(genealogyId, userId);
     Project p = requireProject(genealogyId, projectId);
     if (p.getArchivedAt() != null) {
       throw new BizException(24010, "已归档项目不可修改");

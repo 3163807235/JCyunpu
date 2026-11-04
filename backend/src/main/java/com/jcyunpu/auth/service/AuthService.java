@@ -7,7 +7,6 @@ import com.jcyunpu.auth.dto.RegisterRequest;
 import com.jcyunpu.auth.dto.ResetPasswordRequest;
 import com.jcyunpu.auth.dto.UserInfoResponse;
 import com.jcyunpu.auth.sms.SmsCodeService;
-import com.jcyunpu.common.config.JcyunpuProperties;
 import com.jcyunpu.common.context.UserContext;
 import com.jcyunpu.common.exception.BizException;
 import com.jcyunpu.common.security.JwtService;
@@ -43,7 +42,6 @@ public class AuthService {
   private final JwtService jwtService;
   private final TokenBlacklistService blacklistService;
   private final PasswordEncoder passwordEncoder;
-  private final JcyunpuProperties properties;
 
   @Transactional
   public void register(RegisterRequest req) {
