@@ -2,13 +2,13 @@
   <section class="section faq" id="faq">
     <div class="container">
       <div class="section-header fade-in">
-        <span class="section-tag">{{ faqSection.tag }}</span>
-        <h2 class="section-title">{{ faqSection.title }}</h2>
-        <p class="section-desc">{{ faqSection.desc }}</p>
+        <span class="section-tag">{{ content.tag }}</span>
+        <h2 class="section-title">{{ content.title }}</h2>
+        <p class="section-desc">{{ content.desc }}</p>
       </div>
       <div class="faq-container">
         <div
-          v-for="(item, index) in faqSection.items"
+          v-for="(item, index) in content.items"
           :key="item.q"
           class="faq-item fade-in"
           :class="{ active: activeIndex === index }"
@@ -27,9 +27,19 @@
 </template>
 
 <script setup lang="ts">
-  import { faqSection } from '../copy'
+  import { faqSection as defaultFaq } from '../copy'
 
   defineOptions({ name: 'LandingFaq' })
+
+  type FaqContent = {
+    tag: string
+    title: string
+    desc: string
+    items: ReadonlyArray<{ q: string; a: string }>
+  }
+
+  const props = defineProps<{ content?: FaqContent }>()
+  const content = computed(() => props.content ?? defaultFaq)
 
   const activeIndex = ref(0)
 

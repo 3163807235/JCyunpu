@@ -221,6 +221,8 @@ declare namespace Api {
       layoutDirty?: 0 | 1
       layoutLocked?: boolean
       layoutType?: string
+      /** 成册版式参数 · layout_config.volume · 产品 §1.12 / §3.4 */
+      volumeConfig?: Layout.VolumeConfig
     }
 
     interface ListParams {
@@ -489,6 +491,53 @@ declare namespace Api {
     }
   }
 
+  /** 寻根 · 全网公开发现（privacy_mode=3） */
+  namespace Explore {
+    interface Card {
+      id: number
+      name: string
+      surname?: string
+      hallName?: string
+      ancestor?: string
+      publicPersonCount: number
+    }
+
+    interface SearchParams extends Api.Common.CommonSearchParams {
+      keyword?: string
+      surname?: string
+    }
+
+    interface DetailPerson {
+      id: number
+      personNo: string
+      generation: number
+      nameWei: string
+      gender: Person.Gender
+      xingdi?: string
+      birthDate?: string
+      deathDate?: string
+      isAlive: 0 | 1
+      zibei?: string
+    }
+
+    interface DetailRelation {
+      id: number
+      fromPersonId: number
+      toPersonId: number
+      relType: Relationship.RelType
+    }
+
+    interface Detail {
+      genealogy: Pick<
+        Genealogy.Item,
+        'id' | 'name' | 'surname' | 'hallName' | 'ancestor' | 'privacy'
+      >
+      persons: DetailPerson[]
+      relations: DetailRelation[]
+      readonly: true
+    }
+  }
+
   /**
    * 附件 / 资料档案（§1.7.14 / §3.4 页面 11）
    * 回收站内仍占用存储额度，彻底删除或期满才释放
@@ -724,13 +773,22 @@ declare namespace Api {
 
   /** 谱书章节（Sprint 3） */
   namespace Chapter {
+    /** 与产品 §1.7.15 一致；封面/扉页/总目/世系图/世系录为成册结构章，均由用户自选添加 */
     type ChapterType =
+      | 'cover'
+      | 'title_page'
+      | 'toc'
       | 'preface'
       | 'fanli'
       | 'jiaxun'
       | 'ciji'
       | 'yiwen'
       | 'zhuanji'
+      | 'xing_shi_yuan_liu'
+      | 'tang_hao_qi_yuan'
+      | 'da_shi_ji'
+      | 'tree_diagram'
+      | 'register'
       | 'postscript'
       | 'other'
 
@@ -789,6 +847,34 @@ declare namespace Api {
   namespace Layout {
     type LayoutType = 'dieji' | 'sushi' | 'oushi' | 'baota'
 
+    /** 成册版式参数（与 family-tree-chart PlanSeed 对齐的 MVP 子集） */
+    interface VolumeConfig {
+      paper: 'a3_landscape' | 'a4_landscape'
+      /** 边距单位；现行 mm，缺省按历史 px 兼容 */
+      geometryUnit?: 'mm' | 'px'
+      /** 左右边距（mm） */
+      margin: number
+      /** 天头（mm） */
+      topMargin: number
+      /** 地脚（mm） */
+      bottomMargin: number
+      bindingType: 'none' | 'staple' | 'sewing' | 'perfect'
+      /** 装订偏移（mm） */
+      bindingOffset: number
+      stapleCount: number
+      sewingHoles: number
+      /** 正文字体族 CSS font-family；空=系统默认；不存字体文件 */
+      bodyFontFamily: string
+      /** 章名/谱名字体族 CSS font-family；空=系统默认 */
+      titleFontFamily: string
+      bodySize: number
+      headingSize: number
+      punctEnable: boolean
+      tocMaxLevel: 0 | 1
+      compiler: string
+      compileDate: string
+    }
+
     interface PdfJob {
       id: number
       genealogyId: number
@@ -811,6 +897,8 @@ declare namespace Api {
     interface Snapshot {
       id: number
       genealogyId: number
+      /** 关联修谱项目；运营管理员强制删除时使用 */
+      projectId?: number
       batchNo: number
       title: string
       layoutType: Layout.LayoutType

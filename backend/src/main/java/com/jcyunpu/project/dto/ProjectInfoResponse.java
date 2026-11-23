@@ -28,4 +28,6 @@ public class ProjectInfoResponse {
   private Integer layoutDirty;
   private Boolean layoutLocked;
   private String layoutType;
+  /** 成册版式参数（layout_config.volume） */
+  private LayoutVolumeConfigResponse volumeConfig;
 }

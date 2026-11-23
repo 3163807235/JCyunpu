@@ -36,124 +36,157 @@
       </template>
     </ElAlert>
 
-    <div class="art-card p-5 flex-1 min-h-0 overflow-auto">
-      <ElTabs v-model="activeTab">
-        <ElTabPane label="智能排版" name="smart">
-          <div class="flex flex-wrap gap-2 mb-4">
-            <ElRadioGroup v-model="selectedType" :disabled="layout.locked" @change="onTypeChange">
-              <ElRadioButton value="dieji">牒记式</ElRadioButton>
-              <ElRadioButton value="sushi" disabled>苏式（Spike）</ElRadioButton>
-              <ElRadioButton value="oushi" disabled>欧式（V1.5）</ElRadioButton>
-              <ElRadioButton value="baota" disabled>宝塔式（V1.5）</ElRadioButton>
-            </ElRadioGroup>
-            <ElButton @click="loadPreview">刷新预览</ElButton>
-          </div>
+    <div class="layout-main art-card p-5">
+      <ElTabs v-model="activeTab" class="layout-tabs">
+        <ElTabPane label="成册预览" name="smart">
+          <div class="layout-smart-pane">
+            <div class="layout-toolbar shrink-0">
+              <ElRadioGroup v-model="selectedType" :disabled="layout.locked" @change="onTypeChange">
+                <ElRadioButton value="dieji">牒记式</ElRadioButton>
+                <ElRadioButton value="sushi" disabled>苏式（Spike）</ElRadioButton>
+                <ElRadioButton value="oushi" disabled>欧式（V1.5）</ElRadioButton>
+                <ElRadioButton value="baota" disabled>宝塔式（V1.5）</ElRadioButton>
+              </ElRadioGroup>
+              <ElButton :loading="previewLoading" @click="loadPreview">
+                <ArtSvgIcon icon="ri:refresh-line" class="mr-1" />
+                刷新预览
+              </ElButton>
+              <PageTipIcon
+                content="成册篇目完全以内容编排「谱书章节」为准：仅显示你已添加并排好序的章节（封面、扉页、总目、世系图、世系录等均需自行添加）。生成 PDF 在「PDF导出」，下载打印在颁谱典藏。"
+              />
+            </div>
 
-          <ElEmpty v-if="!entries.length" description="暂无人物，请先在信息管理中录入" />
-          <div
-            v-else
-            class="dieji-preview max-h-125 overflow-auto border border-g-200 rounded-lg p-5 bg-[#faf8f5]"
-            :class="{ 'outline-2 outline-danger/40': isDirty }"
-          >
-            <template v-for="(group, gen) in groupedEntries" :key="gen">
-              <h3 class="text-base font-semibold mt-4 mb-2 first:mt-0">第{{ gen }}世</h3>
-              <div v-for="(entry, idx) in group" :key="idx" class="mb-3">
-                <p class="font-medium">{{ entry.title }}</p>
-                <p class="text-sm text-g-700 mt-1 indent-[2em] leading-relaxed">{{ entry.body }}</p>
+            <div class="layout-preview-row">
+              <div
+                v-loading="previewLoading"
+                class="dieji-book-wrap"
+                :class="{ 'is-dirty': isDirty }"
+              >
+                <FamilyTreeVolume
+                  v-if="volumePlan"
+                  ref="volumeRef"
+                  :key="bookRenderKey"
+                  class="dieji-family-book"
+                  :style="volumePageCssVars"
+                  :plan="volumePlan"
+                />
+                <ElEmpty
+                  v-else-if="!previewLoading"
+                  class="py-16"
+                  :description="previewEmptyText"
+                />
               </div>
-            </template>
+              <VolumeOptionsPanel
+                v-model="volumeOptions"
+                :locked="layout.locked"
+                :saving="savingVolume"
+                @change="onVolumeOptionsChange"
+                @save="onSaveVolumeOptions"
+              />
+            </div>
           </div>
         </ElTabPane>
 
         <ElTabPane label="版式锁定" name="lock">
-          <div class="flex items-center gap-1 mb-3 text-sm text-g-600">
-            <span>版式锁定</span>
-            <PageTipIcon
-              content="锁定后禁止内容修改；若需改内容须解锁并回退至校对（简易模式可在本页确认纳入）。"
-            />
-          </div>
-          <p class="text-sm text-g-600 mb-2">预估页数：{{ layout.pageCount }}</p>
-          <p class="text-sm text-g-600 mb-4">锁定时间：{{ layout.lockedAt || '—' }}</p>
-          <div class="flex gap-2">
-            <ElButton
-              type="primary"
-              :disabled="layout.locked || subBlocked"
-              :loading="locking"
-              v-ripple
-              @click="onLock"
-            >
-              锁定版式
-            </ElButton>
-            <ElButton
-              type="danger"
-              plain
-              :disabled="!layout.locked"
-              :loading="locking"
-              @click="onUnlock"
-            >
-              解锁并回退校对态
-            </ElButton>
+          <div class="layout-scroll-pane">
+            <div class="flex items-center gap-1 mb-3 text-sm text-g-600">
+              <span>版式锁定</span>
+              <PageTipIcon
+                content="锁定后禁止内容修改；若需改内容须解锁并回退至校对（简易模式可在本页确认纳入）。"
+              />
+            </div>
+            <p class="text-sm text-g-600 mb-2">预估页数：{{ layout.pageCount }}</p>
+            <p class="text-sm text-g-600 mb-4">锁定时间：{{ layout.lockedAt || '—' }}</p>
+            <div class="flex gap-2">
+              <ElButton
+                type="primary"
+                :disabled="layout.locked || subBlocked"
+                :loading="locking"
+                v-ripple
+                @click="onLock"
+              >
+                锁定版式
+              </ElButton>
+              <ElButton
+                type="danger"
+                plain
+                :disabled="!layout.locked"
+                :loading="locking"
+                @click="onUnlock"
+              >
+                解锁并回退校对态
+              </ElButton>
+            </div>
           </div>
         </ElTabPane>
 
         <ElTabPane label="PDF导出" name="pdf">
-          <ElAlert
-            v-if="subBlocked"
-            class="mb-4!"
-            type="error"
-            :closable="false"
-            :title="subBlockReason"
-          >
-            <ElButton
-              class="mt-2"
-              type="primary"
-              size="small"
-              @click="mittBus.emit('openSubscription', 'purchase')"
+          <div class="layout-scroll-pane">
+            <ElAlert
+              v-if="subBlocked"
+              class="mb-4!"
+              type="error"
+              :closable="false"
+              :title="subBlockReason"
             >
-              前往订阅中心
+              <ElButton
+                class="mt-2"
+                type="primary"
+                size="small"
+                @click="mittBus.emit('openSubscription', 'purchase')"
+              >
+                前往订阅中心
+              </ElButton>
+            </ElAlert>
+            <div v-if="!subBlocked" class="flex items-center gap-1 mb-3 text-sm text-g-600">
+              <span>导出须知</span>
+              <PageTipIcon
+                content="须先锁定版式；导出将按成册预览同源页生成完整多页 PDF（Playwright）。需本机启动 pdf-worker。生成后可在本页或颁谱典藏下载。"
+              />
+            </div>
+            <ElButton
+              type="primary"
+              :disabled="!layout.locked || isDirty || exportBlocked || subBlocked"
+              :loading="creatingPdf"
+              v-ripple
+              @click="onCreatePdf"
+            >
+              生成印刷版 PDF
             </ElButton>
-          </ElAlert>
-          <div v-if="!subBlocked" class="flex items-center gap-1 mb-3 text-sm text-g-600">
-            <span>导出须知</span>
-            <PageTipIcon content="活数据变更或未校对通过时禁止导出；试用套餐仅预览不可印刷导出。" />
-          </div>
-          <ElButton
-            type="primary"
-            :disabled="!layout.locked || isDirty || exportBlocked || subBlocked"
-            :loading="creatingPdf"
-            v-ripple
-            @click="onCreatePdf"
-          >
-            生成印刷版 PDF
-          </ElButton>
-          <p v-if="exportBlocked" class="mt-2 text-xs text-warning">
-            存在未审核或待整改人物，请先校对（标准）或确认纳入（简易）
-          </p>
+            <p v-if="exportBlocked" class="mt-2 text-xs text-warning">
+              存在未审核或待整改人物，请先校对（标准）或确认纳入（简易）
+            </p>
 
-          <ElTable class="mt-4" :data="layout.pdfJobs" stripe>
-            <ElTableColumn prop="id" label="任务ID" width="120" />
-            <ElTableColumn prop="createdAt" label="创建时间" width="160" />
-            <ElTableColumn label="进度" min-width="180">
-              <template #default="{ row }">
-                <ElProgress
-                  :percentage="row.progress"
-                  :status="row.status === 'done' ? 'success' : undefined"
-                />
-              </template>
-            </ElTableColumn>
-            <ElTableColumn label="状态" width="90">
-              <template #default="{ row }">
-                {{ row.status === 'done' ? '完成' : row.status === 'failed' ? '失败' : '生成中' }}
-              </template>
-            </ElTableColumn>
-            <ElTableColumn label="操作" width="120">
-              <template #default="{ row }">
-                <ElButton v-if="row.status === 'done'" link type="primary" @click="onDownload(row)">
-                  下载
-                </ElButton>
-              </template>
-            </ElTableColumn>
-          </ElTable>
+            <ElTable class="mt-4" :data="layout.pdfJobs" stripe>
+              <ElTableColumn prop="id" label="任务ID" width="120" />
+              <ElTableColumn prop="createdAt" label="创建时间" width="160" />
+              <ElTableColumn label="进度" min-width="180">
+                <template #default="{ row }">
+                  <ElProgress
+                    :percentage="row.progress"
+                    :status="row.status === 'done' ? 'success' : undefined"
+                  />
+                </template>
+              </ElTableColumn>
+              <ElTableColumn label="状态" width="90">
+                <template #default="{ row }">
+                  {{ row.status === 'done' ? '完成' : row.status === 'failed' ? '失败' : '生成中' }}
+                </template>
+              </ElTableColumn>
+              <ElTableColumn label="操作" width="120">
+                <template #default="{ row }">
+                  <ElButton
+                    v-if="row.status === 'done'"
+                    link
+                    type="primary"
+                    @click="onDownload(row)"
+                  >
+                    下载
+                  </ElButton>
+                </template>
+              </ElTableColumn>
+            </ElTable>
+          </div>
         </ElTabPane>
       </ElTabs>
     </div>
@@ -162,22 +195,42 @@
 
 <script setup lang="ts">
   import { ElMessage, ElMessageBox } from 'element-plus'
+  import { FamilyTreeVolume } from 'family-tree-chart'
+  import type { FamilyNode, VolumePlan } from 'family-tree-chart'
+  import 'family-tree-chart/style.css'
   import { useRoute, useRouter } from 'vue-router'
   import { useGenealogyContext } from '@/hooks/core/useGenealogyContext'
   import { useGenealogyStore } from '@/store/modules/genealogy'
   import {
+    fetchConfirmDirty,
     fetchCreatePdfJob,
-    fetchDiejiPreview,
     fetchLayoutState,
     fetchLockLayout,
+    fetchPendingReview,
+    fetchSaveVolumeConfig,
     fetchSetLayoutType,
     fetchUnlockLayout
   } from '@/api/workflow'
-  import { mockSetLayoutDirty } from '@/mock/genealogy'
-  import { hasBlockingReviewStatus, markAllPersonsReviewed } from '@/mock/person'
+  import { fetchGenealogyProject } from '@/api/genealogy'
+  import { fetchChapterList } from '@/api/chapter'
+  import { fetchPersonList } from '@/api/person'
+  import { fetchRelationList } from '@/api/relationship'
+  import { buildFamilyTree } from '@/utils/genealogy/family-tree'
+  import { buildVolumePlan } from '@/utils/genealogy/volume-plan'
+  import {
+    DEFAULT_VOLUME_OPTIONS,
+    normalizeVolumeOptions,
+    VOLUME_PAPER_PRESETS,
+    type VolumeLayoutOptions
+  } from '@/utils/genealogy/volume-options'
+  import { isWorkflowMockEnabled } from '@/mock/auth'
+  import { hasBlockingReviewStatus } from '@/mock/person'
   import { useSubscriptionGuard } from '@/hooks/core/useSubscriptionGuard'
   import { mittBus } from '@/utils/sys'
+  import { downloadAuthedFile } from '@/utils/download'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import StageFlowActions from '@/components/business/stage-flow-actions/index.vue'
+  import VolumeOptionsPanel from './modules/volume-options-panel.vue'
   import type { LayoutState } from '@/mock/workflow'
 
   defineOptions({ name: 'GenealogyLayout' })
@@ -213,8 +266,19 @@
   const locking = ref(false)
   const creatingPdf = ref(false)
   const confirming = ref(false)
+  const previewLoading = ref(false)
   const selectedType = ref<Api.Layout.LayoutType>('dieji')
-  const entries = ref<Api.Layout.DiejiEntry[]>([])
+  const treeData = ref<FamilyNode | null>(null)
+  const chapters = ref<Api.Chapter.Item[]>([])
+  const volumePlan = ref<VolumePlan | null>(null)
+  const volumeRef = ref<{
+    result?: { totalLeaves?: number } | { value?: { totalLeaves?: number } }
+    getPageSvg: (index: number) => string
+  } | null>(null)
+  const bookRenderKey = ref(0)
+  const projectYearGanZhi = ref('')
+  const volumeOptions = ref<VolumeLayoutOptions>({ ...DEFAULT_VOLUME_OPTIONS })
+  const savingVolume = ref(false)
   const layout = ref<LayoutState>({
     layoutType: 'dieji',
     locked: false,
@@ -222,34 +286,149 @@
     pdfJobs: []
   })
 
-  const groupedEntries = computed(() => {
-    const map: Record<number, Api.Layout.DiejiEntry[]> = {}
-    entries.value.forEach((e) => {
-      if (!map[e.generation]) map[e.generation] = []
-      map[e.generation].push(e)
-    })
-    return map
+  const exportPageSize = computed(() => VOLUME_PAPER_PRESETS[volumeOptions.value.paper])
+
+  /** 预览页按纸张比例缩放，避免 SVG 固有 1123px 高度撑出「假空白」 */
+  const volumePageCssVars = computed(() => ({
+    '--ftc-page-w': String(exportPageSize.value.pageWidth),
+    '--ftc-page-h': String(exportPageSize.value.pageHeight)
+  }))
+
+  const bookTitle = computed(
+    () => genealogyStore.currentGenealogyName || genealogyStore.current?.name || '族谱'
+  )
+  const clanName = computed(() => genealogyStore.current?.hallName || '')
+  const editionLabel = computed(() => {
+    const year = projectYearGanZhi.value?.trim()
+    return year ? `${year}修` : undefined
   })
 
-  const refreshExportGate = () => {
+  const previewEmptyText = computed(() => {
+    if (!treeData.value) {
+      return '暂无世系可排，请先在信息管理录入人物并维护父子关系'
+    }
+    if (!chapters.value.length) {
+      return '尚未添加谱书章节，请先在内容编排按需添加封面、谱序、世系图等章节'
+    }
+    return '成册预览暂不可用'
+  })
+
+  const refreshExportGate = async () => {
     if (!genealogyId.value) {
       exportBlocked.value = false
       return
     }
-    exportBlocked.value = hasBlockingReviewStatus(genealogyId.value)
+    if (isWorkflowMockEnabled()) {
+      exportBlocked.value = hasBlockingReviewStatus(genealogyId.value)
+      return
+    }
+    try {
+      const pending = await fetchPendingReview(genealogyId.value)
+      exportBlocked.value = pending.length > 0
+    } catch {
+      exportBlocked.value = false
+    }
   }
 
   const load = async () => {
     if (!genealogyId.value) return
     await genealogyStore.refreshFromServer(genealogyId.value)
-    layout.value = await fetchLayoutState(genealogyId.value)
+    const [layoutState, project] = await Promise.all([
+      fetchLayoutState(genealogyId.value),
+      fetchGenealogyProject(genealogyId.value).catch(() => null)
+    ])
+    layout.value = layoutState
     selectedType.value = layout.value.layoutType
+    projectYearGanZhi.value = project?.yearGanZhi || ''
+    volumeOptions.value = normalizeVolumeOptions(project?.volumeConfig)
     await loadPreview()
     refreshExportGate()
   }
 
+  const rebuildVolumePlan = () => {
+    if (!treeData.value || !chapters.value.length) {
+      volumePlan.value = null
+      return
+    }
+    try {
+      volumePlan.value = buildVolumePlan({
+        title: bookTitle.value,
+        clanName: clanName.value,
+        edition: editionLabel.value,
+        tree: treeData.value,
+        chapters: chapters.value,
+        options: volumeOptions.value
+      })
+      bookRenderKey.value += 1
+    } catch (e: any) {
+      volumePlan.value = null
+      ElMessage.error(e?.message || '成册计划装配失败')
+    }
+  }
+
+  const onVolumeOptionsChange = useDebounceFn(() => {
+    rebuildVolumePlan()
+  }, 280)
+
+  const onSaveVolumeOptions = async (opts: VolumeLayoutOptions) => {
+    savingVolume.value = true
+    const submitted = normalizeVolumeOptions(opts)
+    try {
+      const saved = await fetchSaveVolumeConfig(genealogyId.value, submitted)
+      const fromServer = saved?.volumeConfig
+      // 边距等以服务端钳制为准；字体/装订等以本次提交为准（旧后端可能不回传 font 字段）
+      volumeOptions.value = normalizeVolumeOptions({
+        ...submitted,
+        ...(fromServer || {}),
+        geometryUnit: 'mm',
+        bodyFontFamily: submitted.bodyFontFamily,
+        titleFontFamily: submitted.titleFontFamily,
+        bindingType: submitted.bindingType,
+        bindingOffset: submitted.bindingOffset,
+        stapleCount: submitted.stapleCount,
+        sewingHoles: submitted.sewingHoles,
+        bodySize: submitted.bodySize,
+        headingSize: submitted.headingSize,
+        punctEnable: submitted.punctEnable,
+        tocMaxLevel: submitted.tocMaxLevel,
+        compiler: submitted.compiler,
+        compileDate: submitted.compileDate,
+        paper: submitted.paper
+      })
+      rebuildVolumePlan()
+      ElMessage.success('版式参数已保存')
+    } catch (e: any) {
+      ElMessage.error(e?.message || '保存失败')
+    } finally {
+      savingVolume.value = false
+    }
+  }
+
   const loadPreview = async () => {
-    entries.value = await fetchDiejiPreview(genealogyId.value)
+    if (!genealogyId.value) return
+    previewLoading.value = true
+    try {
+      const [personRes, rels, chapterList] = await Promise.all([
+        fetchPersonList({
+          genealogyId: genealogyId.value,
+          current: 1,
+          size: 500,
+          scope: 'active',
+          lineageScope: 'all'
+        }),
+        fetchRelationList(genealogyId.value),
+        fetchChapterList(genealogyId.value).catch(() => [] as Api.Chapter.Item[])
+      ])
+      treeData.value = buildFamilyTree(personRes.records, rels)
+      chapters.value = chapterList || []
+      rebuildVolumePlan()
+    } catch (e: any) {
+      treeData.value = null
+      volumePlan.value = null
+      ElMessage.error(e?.message || '加载成册预览失败')
+    } finally {
+      previewLoading.value = false
+    }
   }
 
   const onTypeChange = async (val: string | number | boolean | undefined) => {
@@ -304,10 +483,9 @@
   const onSimpleConfirm = async () => {
     confirming.value = true
     try {
-      markAllPersonsReviewed(genealogyId.value)
-      mockSetLayoutDirty(genealogyId.value, 0)
+      await fetchConfirmDirty(genealogyId.value)
       await genealogyStore.refreshFromServer(genealogyId.value)
-      refreshExportGate()
+      await refreshExportGate()
       ElMessage.success('已确认纳入，可导出 PDF')
     } catch (e: any) {
       ElMessage.error(e?.message || '确认失败')
@@ -320,6 +498,33 @@
     router.push(`/g/${genealogyId.value}/review`)
   }
 
+  const waitMs = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+  /** 采集成册各叶 SVG，与预览同源 */
+  const collectSvgPages = async (): Promise<string[]> => {
+    await loadPreview()
+    if (!volumePlan.value) {
+      throw new Error('暂无成册可导出，请先在内容编排添加章节并刷新预览')
+    }
+    activeTab.value = 'smart'
+    await nextTick()
+    await waitMs(700)
+    const inst = volumeRef.value
+    if (!inst?.getPageSvg) {
+      throw new Error('成册组件未就绪，请稍候再试')
+    }
+    const raw = inst.result as any
+    const total = Number(raw?.totalLeaves ?? raw?.value?.totalLeaves ?? 0)
+    if (!total || total < 1) {
+      throw new Error('成册页数为 0，请检查预览')
+    }
+    const pages: string[] = []
+    for (let i = 0; i < total; i++) {
+      pages.push(inst.getPageSvg(i))
+    }
+    return pages
+  }
+
   const onCreatePdf = async () => {
     if (subBlocked.value) {
       ElMessage.warning(subBlockReason.value)
@@ -329,21 +534,20 @@
       ElMessage.warning('活数据已变更，请先确认纳入或回校对')
       return
     }
-    if (hasBlockingReviewStatus(genealogyId.value)) {
+    if (exportBlocked.value) {
       ElMessage.warning('存在未审核或待整改人物')
       return
     }
     creatingPdf.value = true
     try {
-      await fetchCreatePdfJob(genealogyId.value)
-      ElMessage.success('已创建 PDF 任务')
-      const poll = setInterval(async () => {
-        layout.value = await fetchLayoutState(genealogyId.value)
-        const latest = layout.value.pdfJobs[0]
-        if (!latest || latest.status === 'done' || latest.status === 'failed') {
-          clearInterval(poll)
-        }
-      }, 500)
+      const svgPages = await collectSvgPages()
+      await fetchCreatePdfJob(genealogyId.value, {
+        svgPages,
+        pageWidthPx: exportPageSize.value.pageWidth,
+        pageHeightPx: exportPageSize.value.pageHeight
+      })
+      ElMessage.success('已生成印刷版 PDF')
+      layout.value = await fetchLayoutState(genealogyId.value)
     } catch (e: any) {
       ElMessage.error(e?.message || '创建失败')
     } finally {
@@ -351,14 +555,165 @@
     }
   }
 
-  const onDownload = (row: Api.Layout.PdfJob) => {
+  const onDownload = async (row: Api.Layout.PdfJob) => {
     if (!row.downloadUrl) {
       ElMessage.warning('下载地址未就绪')
       return
     }
-    window.open(row.downloadUrl, '_blank')
+    try {
+      await downloadAuthedFile(row.downloadUrl, `export-${row.id}.pdf`)
+    } catch (e: any) {
+      ElMessage.error(e?.message || '下载失败')
+    }
   }
 
   watch(genealogyId, load, { immediate: true })
   onMounted(refreshSubscription)
 </script>
+
+<style scoped lang="scss">
+  .genealogy-layout {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .layout-main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .layout-tabs {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+
+    :deep(.el-tabs__header) {
+      flex-shrink: 0;
+      margin-bottom: 12px;
+    }
+
+    :deep(.el-tabs__content) {
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    :deep(.el-tab-pane) {
+      height: 100%;
+    }
+  }
+
+  .layout-smart-pane {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+
+  /* 图二：Tab 下工具条固定，不随谱书预览滚动 */
+  .layout-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .layout-preview-row {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    gap: 12px;
+  }
+
+  @media (max-width: 960px) {
+    .layout-preview-row {
+      flex-direction: column;
+    }
+  }
+
+  .layout-scroll-pane {
+    height: 100%;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .dieji-book-wrap {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    width: auto;
+    overflow: auto;
+    padding: 0;
+    border: 1px solid var(--art-card-border);
+    border-radius: 8px;
+    /* 与 family-tree-chart 默认卷册底色一致，叶间缝才看得清 */
+    background: #f4efe6;
+
+    &.is-dirty {
+      outline: 2px solid color-mix(in srgb, var(--el-color-danger) 40%, transparent);
+    }
+  }
+
+  .dieji-family-book {
+    display: block;
+    width: 100%;
+  }
+
+  /*
+   * 库 CSS 后半段把 .ftc-volume 的 gap/padding 置 0（打印用），且页节点带 inline 宽高。
+   * 预览用「每叶 margin-bottom」拉开，避免 shorthand margin 冲掉间距。
+   */
+  .dieji-book-wrap :deep(.ftc-volume),
+  .dieji-book-wrap :deep(.ftc-book) {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 20px 16px !important;
+    background: #f4efe6 !important;
+  }
+
+  .dieji-book-wrap :deep(.ftc-volume-page),
+  .dieji-book-wrap :deep(.ftc-book-page) {
+    box-sizing: border-box;
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    /* 覆盖组件 inline height:1123px，按比例缩放 */
+    height: auto !important;
+    aspect-ratio: var(--ftc-page-w, 1587) / var(--ftc-page-h, 1123);
+    max-height: none !important;
+    margin-top: 0 !important;
+    margin-right: 0 !important;
+    margin-left: 0 !important;
+    margin-bottom: 40px !important;
+    line-height: 0;
+    overflow: hidden;
+    background: #fffdf7 !important;
+    box-shadow: 0 6px 22px rgb(0 0 0 / 14%) !important;
+    break-after: auto !important;
+    page-break-after: auto !important;
+  }
+
+  .dieji-book-wrap :deep(.ftc-volume-page:last-child),
+  .dieji-book-wrap :deep(.ftc-book-page:last-child) {
+    margin-bottom: 0 !important;
+  }
+
+  .dieji-book-wrap :deep(.ftc-volume-svg),
+  .dieji-book-wrap :deep(.ftc-book-svg) {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    background: #fffdf7;
+  }
+</style>

@@ -75,20 +75,33 @@
     return 'info' as const
   }
 
+  const SEVERITY_LABEL: Record<ReviewCheckItem['severity'], string> = {
+    error: '错误',
+    warn: '警告',
+    info: '提示'
+  }
+
+  const CATEGORY_LABEL: Record<ReviewCheckItem['category'], string> = {
+    person: '人物',
+    relation: '关系',
+    chapter: '章节',
+    sensitive: '敏感词'
+  }
+
   const columns = computed<ColumnOption[]>(() => [
     {
       prop: 'severity',
       label: '级别',
       width: 90,
       formatter: (row: ReviewCheckItem) =>
-        h(ElTag, { size: 'small', type: tagType(row.severity) }, () => row.severity)
+        h(ElTag, { size: 'small', type: tagType(row.severity) }, () => SEVERITY_LABEL[row.severity])
     },
     {
       prop: 'category',
       label: '分类',
       width: 100,
       formatter: (row: ReviewCheckItem) =>
-        h(ElTag, { size: 'small', type: 'info' }, () => row.category)
+        h(ElTag, { size: 'small', type: 'info' }, () => CATEGORY_LABEL[row.category])
     },
     {
       prop: 'title',
@@ -129,10 +142,11 @@
     }
   ])
 
-  const scan = () => {
+  const scan = async () => {
     loading.value = true
     try {
-      items.value = runInitialReview(props.genealogyId).map((i) => ({ ...i, confirmed: false }))
+      const list = await runInitialReview(props.genealogyId)
+      items.value = list.map((i) => ({ ...i, confirmed: false }))
       pagination.total = items.value.length
       pagination.current = 1
     } finally {

@@ -3,11 +3,20 @@ package com.jcyunpu.project.web;
 import com.jcyunpu.common.api.ApiResponse;
 import com.jcyunpu.genealogy.dto.GenealogyItemResponse;
 import com.jcyunpu.genealogy.service.GenealogyService;
+import com.jcyunpu.project.dto.DiejiEntryResponse;
+import com.jcyunpu.project.dto.LayoutTypeRequest;
+import com.jcyunpu.project.dto.LayoutVolumeConfigRequest;
 import com.jcyunpu.project.dto.ProjectInfoResponse;
 import com.jcyunpu.project.dto.ProjectItemResponse;
 import com.jcyunpu.project.dto.ProjectSaveRequest;
+import com.jcyunpu.project.dto.ResolveDoubtRequest;
+import com.jcyunpu.project.dto.ReviewDoubtItemResponse;
+import com.jcyunpu.project.dto.ReviewPendingItemResponse;
+import com.jcyunpu.project.dto.ReviewPersonRequest;
+import com.jcyunpu.project.dto.ReviewStateResponse;
 import com.jcyunpu.project.dto.StageUpdateRequest;
 import com.jcyunpu.project.service.ProjectService;
+import com.jcyunpu.project.service.ReviewService;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProjectController {
 
   private final ProjectService projectService;
+  private final ReviewService reviewService;
   private final GenealogyService genealogyService;
 
   @GetMapping("/projects")
@@ -75,6 +85,74 @@ public class ProjectController {
   public ApiResponse<ProjectItemResponse> confirmDirty(
       @PathVariable Long genealogyId, @PathVariable Long projectId) {
     return ApiResponse.ok(projectService.confirmDirty(genealogyId, projectId));
+  }
+
+  @PutMapping("/projects/{projectId}/layout/type")
+  public ApiResponse<ProjectItemResponse> setLayoutType(
+      @PathVariable Long genealogyId,
+      @PathVariable Long projectId,
+      @Valid @RequestBody LayoutTypeRequest req) {
+    reviewService.setLayoutType(genealogyId, projectId, req);
+    return ApiResponse.ok(projectService.get(genealogyId, projectId));
+  }
+
+  /** 成册版式参数 · layout_config.volume · 产品 §3.4 */
+  @PutMapping("/projects/{projectId}/layout/volume")
+  public ApiResponse<ProjectInfoResponse> saveVolumeConfig(
+      @PathVariable Long genealogyId,
+      @PathVariable Long projectId,
+      @RequestBody LayoutVolumeConfigRequest req) {
+    return ApiResponse.ok(projectService.saveVolumeConfig(genealogyId, projectId, req));
+  }
+
+  @GetMapping("/projects/{projectId}/layout/dieji-preview")
+  public ApiResponse<List<DiejiEntryResponse>> diejiPreview(
+      @PathVariable Long genealogyId, @PathVariable Long projectId) {
+    return ApiResponse.ok(reviewService.diejiPreview(genealogyId, projectId));
+  }
+
+  @GetMapping("/projects/{projectId}/review/pending")
+  public ApiResponse<List<ReviewPendingItemResponse>> reviewPending(
+      @PathVariable Long genealogyId, @PathVariable Long projectId) {
+    return ApiResponse.ok(reviewService.listPending(genealogyId, projectId));
+  }
+
+  @GetMapping("/projects/{projectId}/review/doubts")
+  public ApiResponse<List<ReviewDoubtItemResponse>> reviewDoubts(
+      @PathVariable Long genealogyId, @PathVariable Long projectId) {
+    return ApiResponse.ok(reviewService.listDoubts(genealogyId, projectId));
+  }
+
+  @GetMapping("/projects/{projectId}/review/state")
+  public ApiResponse<ReviewStateResponse> reviewState(
+      @PathVariable Long genealogyId, @PathVariable Long projectId) {
+    return ApiResponse.ok(reviewService.getState(genealogyId, projectId));
+  }
+
+  @PostMapping("/projects/{projectId}/review/persons/{personId}")
+  public ApiResponse<Void> reviewPerson(
+      @PathVariable Long genealogyId,
+      @PathVariable Long projectId,
+      @PathVariable Long personId,
+      @Valid @RequestBody ReviewPersonRequest req) {
+    reviewService.reviewPerson(genealogyId, projectId, personId, req);
+    return ApiResponse.ok(null);
+  }
+
+  @PostMapping("/projects/{projectId}/review/doubts/{personId}/resolve")
+  public ApiResponse<Void> resolveDoubt(
+      @PathVariable Long genealogyId,
+      @PathVariable Long projectId,
+      @PathVariable Long personId,
+      @Valid @RequestBody ResolveDoubtRequest req) {
+    reviewService.resolveDoubt(genealogyId, projectId, personId, req);
+    return ApiResponse.ok(null);
+  }
+
+  @PostMapping("/projects/{projectId}/review/final-pass")
+  public ApiResponse<ReviewStateResponse> finalPass(
+      @PathVariable Long genealogyId, @PathVariable Long projectId) {
+    return ApiResponse.ok(reviewService.finalPass(genealogyId, projectId));
   }
 
   /** 前端兼容：当前活跃项目详情（含未创建草稿） */

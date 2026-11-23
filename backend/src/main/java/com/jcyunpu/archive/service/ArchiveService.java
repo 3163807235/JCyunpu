@@ -11,15 +11,21 @@ import com.jcyunpu.archive.entity.VersionSnapshot;
 import com.jcyunpu.archive.mapper.VersionSnapshotMapper;
 import com.jcyunpu.attachment.entity.Attachment;
 import com.jcyunpu.attachment.mapper.AttachmentMapper;
+import com.jcyunpu.audit.entity.OperationLog;
+import com.jcyunpu.audit.mapper.OperationLogMapper;
+import com.jcyunpu.chapter.entity.Chapter;
+import com.jcyunpu.chapter.service.ChapterService;
 import com.jcyunpu.common.context.UserContext;
 import com.jcyunpu.common.exception.BizException;
 import com.jcyunpu.common.util.DateTimes;
 import com.jcyunpu.genealogy.entity.Genealogy;
 import com.jcyunpu.genealogy.mapper.GenealogyMapper;
 import com.jcyunpu.genealogy.service.GenealogyAccessService;
+import com.jcyunpu.ops.support.AdminGuard;
 import com.jcyunpu.person.entity.Person;
 import com.jcyunpu.person.mapper.PersonMapper;
 import com.jcyunpu.project.entity.Project;
+import com.jcyunpu.project.mapper.ProjectMapper;
 import com.jcyunpu.project.service.ProjectService;
 import com.jcyunpu.relationship.entity.Relationship;
 import com.jcyunpu.relationship.mapper.RelationshipMapper;
@@ -45,12 +51,16 @@ public class ArchiveService {
 
   private final VersionSnapshotMapper snapshotMapper;
   private final ProjectService projectService;
+  private final ProjectMapper projectMapper;
   private final GenealogyAccessService accessService;
   private final GenealogyMapper genealogyMapper;
   private final PersonMapper personMapper;
   private final RelationshipMapper relationshipMapper;
   private final AttachmentMapper attachmentMapper;
+  private final ChapterService chapterService;
   private final UserAccountMapper userAccountMapper;
+  private final OperationLogMapper operationLogMapper;
+  private final AdminGuard adminGuard;
   private final ObjectStorage objectStorage;
   private final ObjectMapper objectMapper;
 
@@ -114,9 +124,10 @@ public class ArchiveService {
                 .eq(Attachment::getGenealogyId, genealogyId)
                 .eq(Attachment::getDeletedFlag, 0));
 
+    List<Chapter> chapters = chapterService.listEntitiesForArchive(genealogyId, projectId);
     int personCount = persons.size();
     int relationCount = relations.size();
-    int chapterCount = 0;
+    int chapterCount = chapters.size();
     int pageCount = Math.max(1, (personCount + 19) / 20);
     String layoutType = StringUtils.hasText(p.getLayoutType()) ? p.getLayoutType() : "dieji";
     int batchNo = p.getBatchNo() == null ? 1 : p.getBatchNo();
@@ -165,6 +176,7 @@ public class ArchiveService {
       root.put("archivedAt", DateTimes.format(now));
       root.set("persons", objectMapper.valueToTree(persons));
       root.set("relationships", objectMapper.valueToTree(relations));
+      root.set("chapters", objectMapper.valueToTree(chapters));
       ArrayNode attMeta = root.putArray("attachments");
       for (Attachment a : attachments) {
         ObjectNode n = attMeta.addObject();
@@ -208,6 +220,90 @@ public class ArchiveService {
     return toItem(snap, g);
   }
 
+  /**
+   * 运营管理员强制删除已归档修谱项目及其版本快照（产品 §3.4 页面 09 Tab2 例外）。
+   * 不删除族谱活数据 Person/Relationship。
+   */
+  @Transactional
+  public void deleteArchivedProject(
+      Long genealogyId, Long projectId, String clientIp, String userAgent) {
+    UserAccount admin = adminGuard.requireAdmin();
+    Project p = projectMapper.selectById(projectId);
+    if (p == null || !genealogyId.equals(p.getGenealogyId())) {
+      throw new BizException(24000, "修谱项目不存在");
+    }
+    if (p.getArchivedAt() == null) {
+      throw new BizException(26004, "仅可删除已归档的修谱项目；进行中项目请先走流程回退或关闭");
+    }
+
+    List<VersionSnapshot> snaps =
+        snapshotMapper.selectList(
+            new LambdaQueryWrapper<VersionSnapshot>()
+                .eq(VersionSnapshot::getGenealogyId, genealogyId)
+                .eq(VersionSnapshot::getProjectId, projectId));
+    for (VersionSnapshot s : snaps) {
+      if (StringUtils.hasText(s.getDataSnapshotPath())) {
+        try {
+          objectStorage.deleteObject(s.getDataSnapshotPath());
+        } catch (Exception ignored) {
+          // 对象缺失不影响库表清理
+        }
+      }
+      snapshotMapper.deleteById(s.getId());
+    }
+    projectMapper.deleteById(projectId);
+
+    writeAdminLog(
+        admin,
+        "archive.delete_project",
+        "project",
+        projectId,
+        "强制删除已归档修谱项目 #"
+            + projectId
+            + "（族谱 "
+            + genealogyId
+            + "，快照 "
+            + snaps.size()
+            + " 条）",
+        Map.of(
+            "genealogyId", genealogyId,
+            "projectId", projectId,
+            "snapshotCount", snaps.size(),
+            "batchNo", p.getBatchNo() == null ? 0 : p.getBatchNo()),
+        clientIp,
+        userAgent);
+  }
+
+  private void writeAdminLog(
+      UserAccount admin,
+      String action,
+      String targetType,
+      Long targetId,
+      String summary,
+      Map<String, ?> detail,
+      String ip,
+      String ua) {
+    OperationLog log = new OperationLog();
+    log.setAdminUserId(admin.getId());
+    log.setOperatorUserId(admin.getId());
+    log.setLogCategory("admin");
+    log.setAction(action);
+    log.setTargetType(targetType);
+    log.setTargetId(targetId);
+    log.setChangeSummary(summary);
+    if (detail != null) {
+      try {
+        log.setChangeDetail(objectMapper.writeValueAsString(detail));
+      } catch (Exception e) {
+        log.setChangeDetail(null);
+      }
+    }
+    log.setIpAddress(StringUtils.hasText(ip) ? ip : "0.0.0.0");
+    log.setUserAgent(ua);
+    log.setCreatedAt(LocalDateTime.now());
+    operationLogMapper.insert(log);
+  }
+
   private SnapshotItemResponse toItem(VersionSnapshot s, Genealogy g) {
     String operator = "拥有者";
     if (s.getArchiveUserId() != null) {
@@ -222,6 +318,7 @@ public class ArchiveService {
     return SnapshotItemResponse.builder()
         .id(s.getId())
         .genealogyId(s.getGenealogyId())
+        .projectId(s.getProjectId())
         .batchNo(s.getBatchNo())
         .title(s.getVersionName())
         .layoutType(s.getLayoutType())

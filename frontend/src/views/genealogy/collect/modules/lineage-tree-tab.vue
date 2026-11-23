@@ -1,4 +1,4 @@
-<!-- 世系图 · vue-family-tree-chart 宝塔吊线 · §3.4 关系图谱（折叠+分代/虚拟渲染） -->
+<!-- 世系图 · family-tree-chart 宝塔吊线 · §3.4 关系图谱（折叠+分代/虚拟渲染） -->
 <template>
   <div class="lineage-tree-tab h-full flex flex-col min-h-0">
     <div class="flex flex-wrap items-center gap-2 mb-3 shrink-0">
@@ -74,9 +74,9 @@
 
 <script setup lang="ts">
   import { ElMessage } from 'element-plus'
-  import { FamilyTreeChart } from 'vue-family-tree-chart'
-  import type { FamilyNode, SpouseFormat } from 'vue-family-tree-chart'
-  import 'vue-family-tree-chart/style.css'
+  import { FamilyTreeChart } from 'family-tree-chart'
+  import type { FamilyNode, SpouseFormat } from 'family-tree-chart'
+  import 'family-tree-chart/style.css'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { fetchPersonList } from '@/api/person'
   import { fetchRelationList } from '@/api/relationship'

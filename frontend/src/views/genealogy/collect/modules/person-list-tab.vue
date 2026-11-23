@@ -60,6 +60,7 @@
         :data="data"
         :columns="columns"
         :pagination="pagination"
+        :empty-text="listEmptyText"
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
       />
@@ -128,7 +129,11 @@
   import PersonImportDialog from './person-import-dialog.vue'
   import PersonSearch, { type PersonSearchParams } from './person-search.vue'
   import { displayXingdi } from '@/utils/genealogy/xingdi'
-  import { isAffinalPerson } from '@/utils/genealogy/person-lineage'
+  import { filterPersonsByLineageScope, isAffinalPerson } from '@/utils/genealogy/person-lineage'
+  import {
+    canSoftDeletePerson,
+    getPersonDeleteBlockReason
+  } from '@/utils/genealogy/person-delete'
 
   defineOptions({ name: 'PersonListTab' })
 
@@ -270,8 +275,10 @@
     )
 
   /** 三点更多：批量添加子女、删除（沿用 ArtButtonMore，与角色管理操作列一致） */
-  const opMoreMenu = (row: Api.Person.Item) =>
-    h(ArtButtonMore, {
+  const opMoreMenu = (row: Api.Person.Item) => {
+    const deleteBlocked = !canSoftDeletePerson(row.id, relations.value)
+    const deleteReason = getPersonDeleteBlockReason(row.id, relations.value)
+    return h(ArtButtonMore, {
       list: [
         {
           key: 'batch',
@@ -281,18 +288,22 @@
         },
         {
           key: 'delete',
-          label: '删除',
+          label: deleteBlocked ? '删除（有关联）' : '删除',
           icon: 'ri:delete-bin-5-line',
           color: 'var(--el-color-danger)',
-          disabled: !canWrite.value
+          disabled: !canWrite.value || deleteBlocked
         }
       ],
       onClick: (item: ButtonMoreItem) => {
-        if (item.disabled) return
+        if (item.disabled) {
+          if (item.key === 'delete' && deleteReason) ElMessage.warning(deleteReason)
+          return
+        }
         if (item.key === 'batch') openBatchAddChildren(row)
         else if (item.key === 'delete') onDelete(row)
       }
     })
+  }
 
   const fetchList = (params: Record<string, any>) =>
     fetchPersonList({
@@ -513,8 +524,31 @@
     }
   })
 
-  /** 仅家族尚无任何人时显示「新增人物」；其后一律走行内「添加子女」 */
-  const showCreateFirst = computed(() => personsBootstrapped.value && allPersons.value.length === 0)
+  /**
+   * 尚无本族主系时显示「新增人物」（首人入口）。
+   * 须按 lineage 判定：删光主系后若只剩姻亲配偶，列表默认筛选为空，
+   * 若仍用 allPersons.length 会误藏按钮，导致无法再建首人。
+   * 有主系后一律走行内「添加子女」。
+   */
+  const lineagePersonCount = computed(
+    () => filterPersonsByLineageScope(allPersons.value, relations.value, 'lineage').length
+  )
+  const showCreateFirst = computed(
+    () => personsBootstrapped.value && lineagePersonCount.value === 0
+  )
+  const listEmptyText = computed(() => {
+    if (!personsBootstrapped.value) return '暂无数据'
+    if (lineagePersonCount.value === 0) {
+      if (quotaExhausted.value) {
+        return '本族主系已空，但人物额度被回收站占用已用尽。请先到回收站彻底删除释放额度，再新增第一人。'
+      }
+      const affinalLeft = allPersons.value.length > 0
+      return affinalLeft
+        ? '本族主系已空（仍有姻亲配偶可在筛选「仅姻亲配偶」中查看）。请点击上方「新增人物」重建首人。'
+        : '暂无人物，请点击上方「新增人物」录入第一人'
+    }
+    return '暂无匹配结果，可调整筛选条件'
+  })
 
   const loadQuota = async () => {
     const summary = await fetchSubscriptionSummary()
@@ -678,6 +712,11 @@
 
   const onDelete = async (row: Api.Person.Item) => {
     if (!assertCanWrite('删除')) return
+    const blockReason = getPersonDeleteBlockReason(row.id, relations.value)
+    if (blockReason) {
+      ElMessage.warning(blockReason)
+      return
+    }
     try {
       await ElMessageBox.confirm(`将「${row.nameWei}」移入回收站？额度暂不释放。`, '删除人物', {
         type: 'warning'

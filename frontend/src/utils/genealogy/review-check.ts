@@ -1,9 +1,9 @@
 /**
- * 初审检查（本地扫描 Mock）
+ * 初审检查：与信息管理同源拉取人物/关系，本地规则扫描
  */
-import { readPersonsSync } from '@/mock/person'
-import { readRelationsSync } from '@/mock/relationship'
-import { readChaptersSync } from '@/mock/chapter'
+import { fetchPersonList } from '@/api/person'
+import { fetchRelationList } from '@/api/relationship'
+import { fetchChapterList } from '@/api/chapter'
 
 export type CheckSeverity = 'error' | 'warn' | 'info'
 
@@ -18,10 +18,33 @@ export interface ReviewCheckItem {
 
 const SENSITIVE_WORDS = ['反动', '违禁', '色情']
 
-export function runInitialReview(genealogyId: number): ReviewCheckItem[] {
-  const persons = readPersonsSync(genealogyId)
-  const relations = readRelationsSync(genealogyId)
-  const chapters = readChaptersSync(genealogyId)
+/** 与世系图等同口径：活跃人物，单页上限对齐 MVP 500 人 */
+async function loadPersons(genealogyId: number): Promise<Api.Person.Item[]> {
+  const res = await fetchPersonList({
+    genealogyId,
+    current: 1,
+    size: 500,
+    scope: 'active',
+    lineageScope: 'all'
+  })
+  return res.records
+}
+
+async function loadChapters(genealogyId: number): Promise<Api.Chapter.Item[]> {
+  try {
+    return await fetchChapterList(genealogyId)
+  } catch {
+    // 章节接口未对接时跳过章节类检查，不阻断人物扫描
+    return []
+  }
+}
+
+export async function runInitialReview(genealogyId: number): Promise<ReviewCheckItem[]> {
+  const [persons, relations, chapters] = await Promise.all([
+    loadPersons(genealogyId),
+    fetchRelationList(genealogyId),
+    loadChapters(genealogyId)
+  ])
   const items: ReviewCheckItem[] = []
 
   persons.forEach((p) => {
@@ -53,9 +76,10 @@ export function runInitialReview(genealogyId: number): ReviewCheckItem[] {
       })
     }
     if (p.generation > 1) {
+      // 约定：from=子 to=父
       const hasFather = relations.some(
         (r) =>
-          r.toPersonId === p.id &&
+          r.fromPersonId === p.id &&
           ['father', 'sifu', 'jiantiao', 'jifu', 'yifu'].includes(r.relType)
       )
       if (!hasFather) {

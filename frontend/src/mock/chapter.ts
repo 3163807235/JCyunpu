@@ -26,16 +26,8 @@ function nextId(list: Api.Chapter.Item[]) {
   return list.reduce((max, item) => Math.max(max, item.id), 4000) + 1
 }
 
-export const CHAPTER_TYPE_LABELS: Record<Api.Chapter.ChapterType, string> = {
-  preface: '谱序',
-  fanli: '凡例',
-  jiaxun: '家训',
-  ciji: '祠记',
-  yiwen: '艺文',
-  zhuanji: '传记',
-  postscript: '后记',
-  other: '其他'
-}
+/** @deprecated 请使用 @/constants/chapter */
+export { CHAPTER_TYPE_LABELS } from '@/constants/chapter'
 
 export async function mockListChapters(genealogyId: number): Promise<Api.Chapter.Item[]> {
   await delay()

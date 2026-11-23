@@ -8,6 +8,8 @@ import lombok.Data;
 public class SnapshotItemResponse {
   private Long id;
   private Long genealogyId;
+  /** 关联修谱项目；运营强制删除按 projectId 清理 */
+  private Long projectId;
   private Integer batchNo;
   private String title;
   private String layoutType;

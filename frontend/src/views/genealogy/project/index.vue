@@ -45,7 +45,7 @@
             </div>
             <h3 class="period-card__title">{{ form.name || '未命名修谱项目' }}</h3>
             <p class="period-card__meta">
-              {{ form.yearGanZhi || '—' }} · 公元 {{ form.yearAd || '—' }}
+              公元 {{ form.yearAd || '—' }} · {{ form.yearGanZhi || '—' }}
             </p>
             <p class="period-card__team">{{ teamSummary }}</p>
             <div class="period-card__footer">
@@ -144,13 +144,24 @@
         </ElFormItem>
         <ElRow :gutter="16">
           <ElCol :span="12">
-            <ElFormItem label="修谱年份（干支）" prop="yearGanZhi">
-              <ElInput v-model="createForm.yearGanZhi" placeholder="如：丙午" />
+            <ElFormItem label="公元年份" prop="yearAd">
+              <ElInputNumber
+                v-model="createForm.yearAd"
+                :min="1"
+                :max="9999"
+                class="!w-full"
+                @change="onCreateYearAdChange"
+              />
             </ElFormItem>
           </ElCol>
           <ElCol :span="12">
-            <ElFormItem label="公元年份" prop="yearAd">
-              <ElInputNumber v-model="createForm.yearAd" :min="1" :max="9999" class="!w-full" />
+            <ElFormItem label="修谱年份（干支）" prop="yearGanZhi">
+              <ElInput
+                v-model="createForm.yearGanZhi"
+                placeholder="如：丙午"
+                maxlength="2"
+                @change="onCreateYearGanZhiChange"
+              />
             </ElFormItem>
           </ElCol>
         </ElRow>
@@ -426,11 +437,11 @@
                 <ElDescriptionsItem label="项目名称">
                   {{ form.name || '—' }}
                 </ElDescriptionsItem>
-                <ElDescriptionsItem label="修谱年份（干支）">
-                  {{ form.yearGanZhi || '—' }}
-                </ElDescriptionsItem>
                 <ElDescriptionsItem label="公元年份">
                   {{ form.yearAd || '—' }}
+                </ElDescriptionsItem>
+                <ElDescriptionsItem label="修谱年份（干支）">
+                  {{ form.yearGanZhi || '—' }}
                 </ElDescriptionsItem>
                 <ElDescriptionsItem label="项目类型">
                   <ElTag
@@ -450,13 +461,24 @@
                 </ElFormItem>
                 <ElRow :gutter="16">
                   <ElCol :span="12">
-                    <ElFormItem label="修谱年份（干支）">
-                      <ElInput v-model="form.yearGanZhi" placeholder="如：丙午" />
+                    <ElFormItem label="公元年份">
+                      <ElInputNumber
+                        v-model="form.yearAd"
+                        :min="1"
+                        :max="9999"
+                        class="!w-full"
+                        @change="onFormYearAdChange"
+                      />
                     </ElFormItem>
                   </ElCol>
                   <ElCol :span="12">
-                    <ElFormItem label="公元年份">
-                      <ElInputNumber v-model="form.yearAd" :min="1" :max="9999" class="!w-full" />
+                    <ElFormItem label="修谱年份（干支）">
+                      <ElInput
+                        v-model="form.yearGanZhi"
+                        placeholder="如：丙午"
+                        maxlength="2"
+                        @change="onFormYearGanZhiChange"
+                      />
                     </ElFormItem>
                   </ElCol>
                 </ElRow>
@@ -492,6 +514,7 @@
   import { useUserStore } from '@/store/modules/user'
   import { useGenealogyStore } from '@/store/modules/genealogy'
   import { useGenealogyContext } from '@/hooks/core/useGenealogyContext'
+  import { adYearToGanZhi, ganZhiToNearestAdYear, normalizeGanZhi } from '@/utils/genealogy/xiupu-year'
   import StageFlowActions from '@/components/business/stage-flow-actions/index.vue'
 
   defineOptions({ name: 'GenealogyProject' })
@@ -710,8 +733,8 @@
   const createForm = reactive({
     projectType: 1 as 1 | 2,
     name: '',
-    yearGanZhi: '',
-    yearAd: new Date().getFullYear()
+    yearAd: new Date().getFullYear(),
+    yearGanZhi: adYearToGanZhi(new Date().getFullYear())
   })
 
   const createRules: FormRules = {
@@ -833,6 +856,9 @@
       ])
       Object.assign(form, data)
       if (form.chiefEditorByOwner === undefined) form.chiefEditorByOwner = true
+      if (form.yearAd && !form.yearGanZhi) {
+        form.yearGanZhi = adYearToGanZhi(form.yearAd)
+      }
       applyEditorsFromForm()
       snapshots.value = [...snaps].sort((a, b) => b.batchNo - a.batchNo)
       await loadCollaborators()
@@ -844,20 +870,50 @@
     }
   }
 
+  const syncGanZhiFromAd = (yearAd: number | undefined | null, target: 'create' | 'form') => {
+    const y = Number(yearAd)
+    if (!Number.isFinite(y) || y < 1) return
+    const gz = adYearToGanZhi(y)
+    if (!gz) return
+    if (target === 'create') createForm.yearGanZhi = gz
+    else form.yearGanZhi = gz
+  }
+
+  const syncAdFromGanZhi = (ganZhi: string, target: 'create' | 'form') => {
+    const around =
+      target === 'create'
+        ? createForm.yearAd || new Date().getFullYear()
+        : form.yearAd || new Date().getFullYear()
+    const y = ganZhiToNearestAdYear(ganZhi, around)
+    if (y == null) return
+    if (target === 'create') {
+      createForm.yearAd = y
+      createForm.yearGanZhi = normalizeGanZhi(ganZhi)
+    } else {
+      form.yearAd = y
+      form.yearGanZhi = normalizeGanZhi(ganZhi)
+    }
+  }
+
+  const onCreateYearAdChange = (val: number | undefined) => syncGanZhiFromAd(val, 'create')
+  const onCreateYearGanZhiChange = (val: string) => syncAdFromGanZhi(val, 'create')
+  const onFormYearAdChange = (val: number | undefined) => syncGanZhiFromAd(val, 'form')
+  const onFormYearGanZhiChange = (val: string) => syncAdFromGanZhi(val, 'form')
+
   const openCreateDialog = () => {
     const gName = genealogyStore.current?.name?.trim()
     createForm.projectType = 1
     createForm.name = form.name?.trim() || (gName ? `${gName}·初始修谱` : '')
-    createForm.yearGanZhi = form.yearGanZhi || ''
     createForm.yearAd = form.yearAd || new Date().getFullYear()
+    createForm.yearGanZhi = form.yearGanZhi || adYearToGanZhi(createForm.yearAd)
     createVisible.value = true
   }
 
   const resetCreateForm = () => {
     createForm.projectType = 1
     createForm.name = ''
-    createForm.yearGanZhi = ''
     createForm.yearAd = new Date().getFullYear()
+    createForm.yearGanZhi = adYearToGanZhi(createForm.yearAd)
     createFormRef.value?.resetFields()
   }
 

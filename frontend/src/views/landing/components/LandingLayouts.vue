@@ -2,12 +2,12 @@
   <section class="section layouts" id="layouts">
     <div class="container">
       <div class="section-header fade-in">
-        <span class="section-tag">{{ layoutsSection.tag }}</span>
-        <h2 class="section-title">{{ layoutsSection.title }}</h2>
-        <p class="section-desc">{{ layoutsSection.desc }}</p>
+        <span class="section-tag">{{ content.tag }}</span>
+        <h2 class="section-title">{{ content.title }}</h2>
+        <p class="section-desc">{{ content.desc }}</p>
       </div>
       <div class="layouts-grid">
-        <div v-for="item in layoutsSection.items" :key="item.title" class="layout-card fade-in">
+        <div v-for="item in content.items" :key="item.title" class="layout-card fade-in">
           <span class="layout-badge" :class="item.badgeClass">{{ item.badge }}</span>
           <div class="layout-preview">
             <div v-if="item.preview === 'dieji'" class="layout-preview-content">
@@ -56,9 +56,25 @@
 </template>
 
 <script setup lang="ts">
-  import { layoutsSection } from '../copy'
+  import { layoutsSection as defaultLayouts } from '../copy'
 
   defineOptions({ name: 'LandingLayouts' })
+
+  type LayoutsContent = {
+    tag: string
+    title: string
+    desc: string
+    items: ReadonlyArray<{
+      badge: string
+      badgeClass: string
+      title: string
+      desc: string
+      preview: string
+    }>
+  }
+
+  const props = defineProps<{ content?: LayoutsContent }>()
+  const content = computed(() => props.content ?? defaultLayouts)
 </script>
 
 <style scoped>

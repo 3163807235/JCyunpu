@@ -1,6 +1,7 @@
 package com.jcyunpu.task.web;
 
 import com.jcyunpu.common.api.ApiResponse;
+import com.jcyunpu.task.dto.PdfCreateRequest;
 import com.jcyunpu.task.dto.TaskItemResponse;
 import com.jcyunpu.task.service.PdfExportService;
 import java.util.List;
@@ -12,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /** OpenAPI §9 pdf + tasks */
@@ -23,8 +25,10 @@ public class TaskController {
 
   @PostMapping("/api/genealogy/{genealogyId}/projects/{projectId}/pdf")
   public ApiResponse<TaskItemResponse> createPdf(
-      @PathVariable Long genealogyId, @PathVariable Long projectId) {
-    return ApiResponse.ok(pdfExportService.createPdf(genealogyId, projectId));
+      @PathVariable Long genealogyId,
+      @PathVariable Long projectId,
+      @RequestBody(required = false) PdfCreateRequest body) {
+    return ApiResponse.ok(pdfExportService.createPdf(genealogyId, projectId, body));
   }
 
   @GetMapping("/api/genealogy/{genealogyId}/pdf-jobs")

@@ -4,7 +4,7 @@
       <div class="footer-grid">
         <div class="footer-brand">
           <div class="logo">
-            <span class="logo-icon">谱</span>
+            <img class="logo-icon" :src="brandLogo" alt="" />
             {{ brand.name }}
           </div>
           <p v-html="footer.about" />
@@ -13,7 +13,12 @@
           <h5>{{ col.title }}</h5>
           <ul>
             <li v-for="link in col.links" :key="link.label">
-              <a :href="linkHref(link)" @click="onLink($event, link)">
+              <a
+                :href="linkHref(link)"
+                :target="'newTab' in link && link.newTab ? '_blank' : undefined"
+                :rel="'newTab' in link && link.newTab ? 'noopener noreferrer' : undefined"
+                @click="onLink($event, link)"
+              >
                 {{ link.label }}
                 <span v-if="link.badge" class="footer-badge">{{ link.badge }}</span>
               </a>
@@ -33,7 +38,15 @@
               target="_blank"
               rel="noopener noreferrer"
             >
-              <ArtSvgIcon v-if="item.icon" :icon="item.icon" class="footer-beian-icon" />
+              <img
+                v-if="item.image"
+                class="footer-beian-icon"
+                :src="filingIcon"
+                alt=""
+                width="20"
+                height="20"
+              />
+              <ArtSvgIcon v-else-if="item.icon" :icon="item.icon" class="footer-beian-icon" />
               {{ item.label }}
             </a>
           </div>
@@ -48,21 +61,33 @@
 
 <script setup lang="ts">
   import { useRoute, useRouter } from 'vue-router'
+  import brandLogo from '@imgs/svg/JCyunpu_logo.svg'
+  import filingIcon from '@imgs/Filing icon.png'
   import { brand, footer } from '../copy'
   import { scrollToId } from '../composables/scrollToId'
 
   defineOptions({ name: 'LandingFooter' })
 
-  type FooterLink = { label: string; to?: string; href?: string; badge?: string }
+  type FooterLink = { label: string; to?: string; href?: string; badge?: string; newTab?: boolean }
 
   const route = useRoute()
   const router = useRouter()
 
-  const linkHref = (link: FooterLink) => link.to || link.href || '#'
+  /** Hash 模式须用 resolve，否则裸路径会落到首页 */
+  const appHref = (path: string) => router.resolve(path).href
+
+  const linkHref = (link: FooterLink) => {
+    if (link.to) return appHref(link.to)
+    return link.href || '#'
+  }
 
   const onLink = async (e: Event, link: FooterLink) => {
     if (link.to) {
       e.preventDefault()
+      if ('newTab' in link && link.newTab) {
+        window.open(appHref(link.to), '_blank', 'noopener,noreferrer')
+        return
+      }
       await router.push(link.to)
       window.scrollTo({ top: 0, behavior: 'smooth' })
       return

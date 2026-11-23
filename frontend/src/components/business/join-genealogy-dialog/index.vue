@@ -97,7 +97,15 @@
   const onJoin = async () => {
     loading.value = true
     try {
-      const item = await fetchJoinGenealogyByCode({ code: form.code.trim() })
+      const joined = await fetchJoinGenealogyByCode({ code: form.code.trim() })
+      const item: Api.Genealogy.Item =
+        joined && typeof joined === 'object' && 'name' in joined
+          ? joined
+          : ({
+              id: preview.value?.genealogyId ?? 0,
+              name: preview.value?.name || '族谱',
+              membership: 'member'
+            } as Api.Genealogy.Item)
       ElMessage.success(`已加入「${item.name}」（成员 · 只读）`)
       emit('update:visible', false)
       emit('success', item)

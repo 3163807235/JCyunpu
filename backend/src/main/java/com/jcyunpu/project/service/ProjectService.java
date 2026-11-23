@@ -6,6 +6,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jcyunpu.chapter.service.ChapterService;
 import com.jcyunpu.common.context.UserContext;
 import com.jcyunpu.common.exception.BizException;
 import com.jcyunpu.common.util.DateTimes;
@@ -13,6 +14,8 @@ import com.jcyunpu.genealogy.entity.Genealogy;
 import com.jcyunpu.genealogy.service.GenealogyAccessService;
 import com.jcyunpu.person.entity.Person;
 import com.jcyunpu.person.mapper.PersonMapper;
+import com.jcyunpu.project.dto.LayoutVolumeConfigRequest;
+import com.jcyunpu.project.dto.LayoutVolumeConfigResponse;
 import com.jcyunpu.project.dto.ProjectEditorSeat;
 import com.jcyunpu.project.dto.ProjectInfoResponse;
 import com.jcyunpu.project.dto.ProjectItemResponse;
@@ -39,6 +42,8 @@ public class ProjectService {
   private final ProjectMapper projectMapper;
   private final PersonMapper personMapper;
   private final GenealogyAccessService accessService;
+  private final ChapterService chapterService;
+  private final ReviewService reviewService;
   private final ObjectMapper objectMapper;
 
   public List<ProjectItemResponse> list(Long genealogyId) {
@@ -113,6 +118,7 @@ public class ProjectService {
     } else {
       projectMapper.updateById(p);
     }
+    chapterService.upsertFanli(genealogyId, p.getId(), p.getFanli(), userId);
     return toInfo(p);
   }
 
@@ -132,6 +138,7 @@ public class ProjectService {
     applySave(p, req);
     p.setUpdatedAt(LocalDateTime.now());
     projectMapper.updateById(p);
+    chapterService.upsertFanli(genealogyId, p.getId(), p.getFanli(), userId);
     return toItem(p);
   }
 
@@ -254,6 +261,7 @@ public class ProjectService {
     p.setLayoutDirty(0);
     p.setUpdatedAt(LocalDateTime.now());
     projectMapper.updateById(p);
+    reviewService.appendBulkPassLog(genealogyId, projectId, "简易模式排版页确认纳入活数据变更");
     return toItem(p);
   }
 
@@ -353,6 +361,9 @@ public class ProjectService {
       if (pending > 0) {
         throw new BizException(24013, "仍有未审/待整改人物，请先完成校对终审");
       }
+      if (!Boolean.TRUE.equals(configBool(p, "finalPassed"))) {
+        throw new BizException(24026, "请先在校对页完成终审放行");
+      }
       return;
     }
     if (from == 4 && to == 5) {
@@ -369,8 +380,9 @@ public class ProjectService {
 
   private void applyAdvance(Genealogy g, Project p, int from, int to) {
     LocalDateTime now = LocalDateTime.now();
+    boolean bulkPass = "simple".equalsIgnoreCase(g.getMode()) && from == 2 && to == 4;
     // 简易：编排→排版，批量视为已校对通过（§1.4）
-    if ("simple".equalsIgnoreCase(g.getMode()) && from == 2 && to == 4) {
+    if (bulkPass) {
       markAllPersonsReviewed(g.getId());
     }
     if (to == 3) {
@@ -382,14 +394,19 @@ public class ProjectService {
     p.setCurrentStage(to);
     p.setUpdatedAt(now);
     projectMapper.updateById(p);
+    if (bulkPass) {
+      reviewService.appendBulkPassLog(g.getId(), p.getId(), "简易模式跳过校对，推进排版时批量通过");
+    }
   }
 
   private void applyRollback(Project p, int from, int to) {
     LocalDateTime now = LocalDateTime.now();
     if (from == 4) {
-      // 回退排版：解锁版式、重置定稿
+      // 回退排版：解锁版式、重置定稿与终审
       p.setFinalizedAt(null);
       putConfig(p, "layoutLocked", false);
+      putConfig(p, "finalPassed", false);
+      putConfig(p, "finalPassedAt", null);
       p.setLayoutDirty(0);
     }
     p.setCurrentStage(to);
@@ -528,6 +545,7 @@ public class ProjectService {
         .layoutDirty(0)
         .layoutLocked(false)
         .layoutType("dieji")
+        .volumeConfig(defaultVolumeConfig())
         .build();
   }
 
@@ -562,7 +580,195 @@ public class ProjectService {
         .layoutLocked(
             p.getFinalizedAt() != null || Boolean.TRUE.equals(configBool(p, "layoutLocked")))
         .layoutType(StringUtils.hasText(p.getLayoutType()) ? p.getLayoutType() : "dieji")
+        .volumeConfig(readVolumeConfig(p))
         .build();
+  }
+
+  /**
+   * 保存成册版式参数到 layout_config.volume · 产品 §3.4（锁定后仍可微调样式）
+   */
+  @Transactional
+  public ProjectInfoResponse saveVolumeConfig(
+      Long genealogyId, Long projectId, LayoutVolumeConfigRequest req) {
+    Long userId = requireUserId();
+    accessService.requireOwned(genealogyId, userId);
+    Project p = requireProject(genealogyId, projectId);
+    if (p.getCurrentStage() == null || p.getCurrentStage() < 4) {
+      throw new BizException(24024, "请先进入智能排版阶段");
+    }
+    // 空 body / {} 会把版式静默写成默认值，前端表现为「保存后还原」
+    if (req == null
+        || (req.getPaper() == null
+            && req.getMargin() == null
+            && req.getGeometryUnit() == null
+            && req.getBindingType() == null
+            && req.getBodySize() == null)) {
+      throw new BizException(24025, "版式参数请求体为空，请重试保存");
+    }
+    LayoutVolumeConfigResponse normalized = normalizeVolume(req);
+    ObjectNode cfg = readConfigObject(p);
+    cfg.set("volume", objectMapper.valueToTree(normalized));
+    p.setLayoutConfig(writeJson(cfg));
+    p.setUpdatedAt(LocalDateTime.now());
+    projectMapper.updateById(p);
+    return toInfo(p);
+  }
+
+  private LayoutVolumeConfigResponse readVolumeConfig(Project p) {
+    ObjectNode cfg = readConfigObject(p);
+    JsonNode vol = cfg.get("volume");
+    if (vol == null || !vol.isObject()) {
+      return defaultVolumeConfig();
+    }
+    try {
+      LayoutVolumeConfigRequest raw = objectMapper.treeToValue(vol, LayoutVolumeConfigRequest.class);
+      return normalizeVolume(raw);
+    } catch (Exception e) {
+      return defaultVolumeConfig();
+    }
+  }
+
+  /** 与前端 VOLUME_PX_PER_MM 一致：family-tree-chart 纸张按 96dpi */
+  private static final double VOLUME_PX_PER_MM = 96.0 / 25.4;
+
+  private static LayoutVolumeConfigResponse defaultVolumeConfig() {
+    return LayoutVolumeConfigResponse.builder()
+        .paper("a3_landscape")
+        .geometryUnit("mm")
+        .margin(14.8)
+        .topMargin(10.6)
+        .bottomMargin(8.5)
+        .bindingType("none")
+        .bindingOffset(0)
+        .stapleCount(2)
+        .sewingHoles(6)
+        .bodyFontFamily(
+            "\"SimSun\", \"Songti SC\", \"STSong\", \"Noto Serif CJK SC\", \"Source Han Serif SC\", serif")
+        .titleFontFamily(
+            "\"SimHei\", \"Heiti SC\", \"STHeiti\", \"Microsoft YaHei\", \"PingFang SC\", sans-serif")
+        .bodySize(18.67)
+        .headingSize(34.67)
+        .punctEnable(true)
+        .tocMaxLevel(1)
+        .compiler("")
+        .compileDate("")
+        .build();
+  }
+
+  private LayoutVolumeConfigResponse normalizeVolume(LayoutVolumeConfigRequest req) {
+    LayoutVolumeConfigResponse d = defaultVolumeConfig();
+    if (req == null) {
+      return d;
+    }
+    String paper = req.getPaper() == null ? d.getPaper() : req.getPaper().trim();
+    if (!"a3_landscape".equals(paper) && !"a4_landscape".equals(paper)) {
+      paper = d.getPaper();
+    }
+    String bindingType =
+        req.getBindingType() == null ? d.getBindingType() : req.getBindingType().trim();
+    if (!"none".equals(bindingType)
+        && !"staple".equals(bindingType)
+        && !"sewing".equals(bindingType)
+        && !"perfect".equals(bindingType)) {
+      bindingType = d.getBindingType();
+    }
+    int toc = req.getTocMaxLevel() == null ? d.getTocMaxLevel() : req.getTocMaxLevel();
+    if (toc != 0 && toc != 1) {
+      toc = 1;
+    }
+    String compiler = req.getCompiler() == null ? "" : req.getCompiler().trim();
+    if (compiler.length() > 64) {
+      compiler = compiler.substring(0, 64);
+    }
+    String compileDate = req.getCompileDate() == null ? "" : req.getCompileDate().trim();
+    if (compileDate.length() > 32) {
+      compileDate = compileDate.substring(0, 32);
+    }
+
+    boolean alreadyMm = isVolumeGeometryMm(req);
+    double marginMm = toMarginMm(req.getMargin(), alreadyMm, d.getMargin());
+    double topMm = toMarginMm(req.getTopMargin(), alreadyMm, d.getTopMargin());
+    double bottomMm = toMarginMm(req.getBottomMargin(), alreadyMm, d.getBottomMargin());
+
+    return LayoutVolumeConfigResponse.builder()
+        .paper(paper)
+        .geometryUnit("mm")
+        .margin(clampDouble(marginMm, 4, 32, d.getMargin()))
+        .topMargin(clampDouble(topMm, 4, 37, d.getTopMargin()))
+        .bottomMargin(clampDouble(bottomMm, 4, 32, d.getBottomMargin()))
+        .bindingType(bindingType)
+        .bindingOffset(clampInt(req.getBindingOffset(), 0, 15, d.getBindingOffset()))
+        .stapleCount(clampInt(req.getStapleCount(), 2, 5, d.getStapleCount()))
+        .sewingHoles(clampInt(req.getSewingHoles(), 3, 12, d.getSewingHoles()))
+        .bodyFontFamily(sanitizeFontFamily(req.getBodyFontFamily(), d.getBodyFontFamily()))
+        .titleFontFamily(sanitizeFontFamily(req.getTitleFontFamily(), d.getTitleFontFamily()))
+        .bodySize(clampDouble(req.getBodySize(), 12, 28, d.getBodySize()))
+        .headingSize(clampDouble(req.getHeadingSize(), 20, 48, d.getHeadingSize()))
+        .punctEnable(req.getPunctEnable() == null ? d.getPunctEnable() : req.getPunctEnable())
+        .tocMaxLevel(toc)
+        .compiler(compiler)
+        .compileDate(compileDate)
+        .build();
+  }
+
+  /**
+   * 仅存 CSS 族名/回退栈，截断并剔除控制字符。
+   * null=未传 → 默认；空串=用户选「系统默认」→ 原样保留，勿回落成宋体/黑体。
+   */
+  private static String sanitizeFontFamily(String raw, String fallback) {
+    if (raw == null) {
+      return fallback == null ? "" : fallback;
+    }
+    String s = raw.replaceAll("[\\u0000-\\u001f<>]", "").trim();
+    if (s.length() > 200) {
+      s = s.substring(0, 200);
+    }
+    return s;
+  }
+
+  /**
+   * geometryUnit=mm，或无标记但边距数值已在 mm 常用范围（≤35）→ 视为毫米；
+   * 仅 geometryUnit=px，或无标记且出现 >35 的旧 px 值时才换算。
+   */
+  private static boolean isVolumeGeometryMm(LayoutVolumeConfigRequest req) {
+    if ("mm".equalsIgnoreCase(req.getGeometryUnit())) {
+      return true;
+    }
+    if ("px".equalsIgnoreCase(req.getGeometryUnit())) {
+      return false;
+    }
+    return !looksLikeLegacyPx(req.getMargin())
+        && !looksLikeLegacyPx(req.getTopMargin())
+        && !looksLikeLegacyPx(req.getBottomMargin());
+  }
+
+  private static boolean looksLikeLegacyPx(Double v) {
+    return v != null && !v.isNaN() && v > 35;
+  }
+
+  /** 历史 px 边距按 96dpi → mm */
+  private static double toMarginMm(Double raw, boolean alreadyMm, double fallbackMm) {
+    if (raw == null || raw.isNaN()) {
+      return fallbackMm;
+    }
+    if (alreadyMm) {
+      return round1(raw);
+    }
+    return round1(raw / VOLUME_PX_PER_MM);
+  }
+
+  private static double round1(double v) {
+    return Math.round(v * 10.0) / 10.0;
+  }
+
+  private static int clampInt(Integer v, int min, int max, int fallback) {
+    if (v == null) return fallback;
+    return Math.min(max, Math.max(min, v));
+  }
+
+  private static double clampDouble(Double v, double min, double max, double fallback) {
+    if (v == null || v.isNaN()) return fallback;
+    return Math.min(max, Math.max(min, v));
   }
 
   private ProjectItemResponse toItem(Project p) {

@@ -184,7 +184,7 @@ export async function mockGetSharePublicView(token: string): Promise<Api.ShareLi
 
   const publicPersons = persons
     .filter((p) => p.genealogyId === link.genealogyId && !p.deletedAt)
-    .filter((p) => (p.privacyLevel ?? 1) !== 3) // 私密人物对访客不可见
+    // MVP：不按 person.privacy_level 过滤
     .map((p) => ({
       id: p.id,
       personNo: p.personNo,

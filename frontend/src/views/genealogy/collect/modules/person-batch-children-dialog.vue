@@ -194,7 +194,7 @@
             nativePlace: '',
             burialPlace: '',
             biography: '',
-            privacyLevel: 2
+            privacyLevel: 1
           },
           summary.personLimit
         )

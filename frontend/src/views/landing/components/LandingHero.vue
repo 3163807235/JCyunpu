@@ -5,20 +5,20 @@
       <div class="hero-inner">
         <div class="hero-content fade-in">
           <h1>
-            {{ hero.titleLine1 }}<br />
-            <span class="accent">{{ hero.titleAccent }}</span>
+            {{ content.titleLine1 }}<br />
+            <span class="accent">{{ content.titleAccent }}</span>
           </h1>
-          <p class="hero-subtitle">{{ hero.subtitle }}</p>
+          <p class="hero-subtitle">{{ content.subtitle }}</p>
           <div class="hero-cta">
             <RouterLink class="btn btn-primary btn-lg" :to="{ name: 'Register' }">
-              {{ hero.primaryCta }}
+              {{ content.primaryCta }}
             </RouterLink>
-            <a class="btn btn-secondary btn-lg" href="#features" @click.prevent="goFeatures">
-              {{ hero.secondaryCta }}
+            <a class="btn btn-secondary btn-lg" :href="secondaryHref" @click.prevent="onSecondary">
+              {{ content.secondaryCta }}
             </a>
           </div>
           <div class="hero-trust">
-            <div v-for="item in hero.trusts" :key="item" class="trust-item">
+            <div v-for="item in content.trusts" :key="item" class="trust-item">
               <span class="check">
                 <ArtSvgIcon icon="ri:check-line" class="text-[12px]" />
               </span>
@@ -75,10 +75,33 @@
 
 <script setup lang="ts">
   import { useRouter } from 'vue-router'
-  import { hero } from '../copy'
+  import { hero as defaultHero } from '../copy'
+  import { scrollToId } from '../composables/scrollToId'
 
   defineOptions({ name: 'LandingHero' })
 
+  type HeroContent = {
+    titleLine1: string
+    titleAccent: string
+    subtitle: string
+    primaryCta: string
+    secondaryCta: string
+    secondaryHref?: string
+    trusts: string[]
+  }
+
+  const props = defineProps<{ content?: HeroContent }>()
+
+  const content = computed<HeroContent>(() => props.content ?? { ...defaultHero })
+  const secondaryHref = computed(() => content.value.secondaryHref || '/features')
+
   const router = useRouter()
-  const goFeatures = () => router.push('/features')
+  const onSecondary = () => {
+    const href = secondaryHref.value
+    if (href.startsWith('#')) {
+      scrollToId(href.slice(1))
+      return
+    }
+    router.push(href)
+  }
 </script>

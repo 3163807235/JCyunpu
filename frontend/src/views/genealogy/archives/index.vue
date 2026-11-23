@@ -298,7 +298,7 @@
       prop: 'ops',
       label: '操作',
       width: 180,
-      fixed: 'right',
+      fixed: 'right' as const,
       formatter: (row: Api.Attachment.Item) =>
         h('div', { class: 'flex gap-1 flex-wrap' }, [
           h(

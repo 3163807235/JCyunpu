@@ -1,8 +1,10 @@
 /**
- * 运营后台 Mock（模块 N）
+ * 运营后台 Mock（模块 N）· 仅显式 `VITE_USE_OPS_MOCK=true` 时备用
+ * 正式联调走 `@/api/ops` → 真库；勿在默认开发路径引用。
  * 依据：v3.1.6 §2.3 后台页面 01/02/04/06；禁止删除用户，仅冻结/解冻
  */
 
+import type { OpsDashboardStats } from '@/api/ops'
 import { appendOperationLog } from './operation-log'
 import { mockListOrders } from './subscription'
 
@@ -45,19 +47,11 @@ export interface OpsAuditItem {
   createdAt: string
 }
 
-export interface OpsDashboardStats {
-  userTotal: number
-  activeGenealogyUsers: number
-  genealogyTotal: number
-  personTotal: number
-  storageUsedMb: number
-  orderMonthCount: number
-  orderMonthAmount: number
-  paidUserCount: number
-  stageCounts: Record<number, number>
-  expireSoonCount: number
-  quotaExhaustedCount: number
-}
+export type {
+  OpsDashboardStats,
+  OpsDashboardTrendPoint,
+  OpsDashboardRiskItem
+} from '@/api/ops'
 
 function readUsers(): OpsUserItem[] {
   try {
@@ -228,6 +222,20 @@ export async function mockOpsDashboard(): Promise<OpsDashboardStats> {
     return t >= now && t <= soon
   }).length
 
+  const quotaExhaustedCount = users.filter((u) => u.personUsed >= u.personLimit).length
+  const trends = Array.from({ length: 14 }, (_, i) => {
+    const d = new Date()
+    d.setDate(d.getDate() - (13 - i))
+    const date = d.toISOString().slice(0, 10)
+    return {
+      date,
+      users: i === 13 ? 1 : 0,
+      genealogies: 0,
+      orders: i === 13 ? monthOrders.length : 0,
+      revenue: i === 13 ? monthOrders.reduce((s, o) => s + o.amount, 0) : 0
+    }
+  })
+
   return {
     userTotal: users.length,
     activeGenealogyUsers: new Set(activeGenealogies.map((g) => g.id)).size
@@ -238,12 +246,50 @@ export async function mockOpsDashboard(): Promise<OpsDashboardStats> {
     storageUsedMb: Number(
       (attachments.reduce((s, a) => s + (a.fileSize || 0), 0) / (1024 * 1024)).toFixed(2)
     ),
+    orderTodayCount: 0,
+    orderTodayAmount: 0,
+    orderWeekCount: monthOrders.length,
+    orderWeekAmount: monthOrders.reduce((s, o) => s + o.amount, 0),
     orderMonthCount: monthOrders.length,
     orderMonthAmount: monthOrders.reduce((s, o) => s + o.amount, 0),
     paidUserCount: users.filter((u) => u.planType !== 'trial').length,
+    projectTotal: activeGenealogies.length,
+    continuationCount: 0,
     stageCounts,
     expireSoonCount,
-    quotaExhaustedCount: users.filter((u) => u.personUsed >= u.personLimit).length
+    quotaExhaustedCount,
+    trends,
+    risks: [
+      ...(expireSoonCount
+        ? [
+            {
+              level: 'warning',
+              title: '订阅即将过期',
+              summary: '7 天内到期',
+              action: 'users',
+              count: expireSoonCount
+            }
+          ]
+        : []),
+      ...(quotaExhaustedCount
+        ? [
+            {
+              level: 'danger',
+              title: '人物额度耗尽',
+              summary: '活跃订阅租户',
+              action: 'users',
+              count: quotaExhaustedCount
+            }
+          ]
+        : []),
+      {
+        level: 'info',
+        title: 'Mock 运营工作台',
+        summary: '仅 VITE_USE_OPS_MOCK=true 时使用',
+        action: 'audit',
+        count: 0
+      }
+    ]
   }
 }
 

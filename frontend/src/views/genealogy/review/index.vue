@@ -78,16 +78,23 @@
 
         <ElTabPane label="审核结果" name="logs">
           <div class="review-pane">
-            <ArtTableHeader class="shrink-0" layout="refresh" :loading="loading" @refresh="load" />
+            <ArtTableHeader class="shrink-0" layout="refresh" :loading="loading" @refresh="load">
+              <template #left>
+                <span class="text-sm text-g-500"
+                  >共 {{ resultRows.length }} 条（含人员状态与操作痕迹）</span
+                >
+              </template>
+            </ArtTableHeader>
             <div class="review-pane__table">
               <ArtTable
                 :loading="loading"
-                :data="logPageRows"
-                :columns="logColumns"
-                :pagination="logPagination"
+                :data="resultPageRows"
+                :columns="resultColumns"
+                :pagination="resultPagination"
                 :show-table-header="false"
-                @pagination:size-change="onLogSizeChange"
-                @pagination:current-change="onLogPageChange"
+                empty-text="暂无审核结果"
+                @pagination:size-change="onResultSizeChange"
+                @pagination:current-change="onResultPageChange"
               />
             </div>
           </div>
@@ -111,9 +118,24 @@
     fetchReviewState
   } from '@/api/workflow'
   import { fetchPersonList } from '@/api/person'
+  import { fetchRelationList } from '@/api/relationship'
+  import { isAffinalPerson } from '@/utils/genealogy/person-lineage'
   import StageFlowActions from '@/components/business/stage-flow-actions/index.vue'
   import type { ColumnOption } from '@/types'
   import type { ReviewState } from '@/mock/workflow'
+
+  /** 审核结果：人员当前状态 + 最近操作痕迹（合并一行） */
+  interface ResultRow {
+    key: string
+    nameWei: string
+    generation: number | null
+    kind: '本族' | '姻亲' | '系统'
+    status: Api.Person.ReviewStatus | null
+    action: string
+    operator: string
+    createdAt: string
+    note: string
+  }
 
   defineOptions({ name: 'GenealogyReview' })
 
@@ -131,10 +153,11 @@
   const doubts = ref<Api.Review.DoubtItem[]>([])
   const reviewState = ref<ReviewState>({ finalPassed: false, logs: [] })
   const personTotal = ref(0)
+  const resultRows = ref<ResultRow[]>([])
 
   const pendingPagination = reactive({ current: 1, size: 10, total: 0 })
   const doubtPagination = reactive({ current: 1, size: 10, total: 0 })
-  const logPagination = reactive({ current: 1, size: 10, total: 0 })
+  const resultPagination = reactive({ current: 1, size: 10, total: 0 })
 
   const slicePage = <T,>(list: T[], page: { current: number; size: number; total: number }) => {
     page.total = list.length
@@ -146,7 +169,7 @@
 
   const pendingPageRows = computed(() => slicePage(pending.value, pendingPagination))
   const doubtPageRows = computed(() => slicePage(doubts.value, doubtPagination))
-  const logPageRows = computed(() => slicePage(reviewState.value.logs, logPagination))
+  const resultPageRows = computed(() => slicePage(resultRows.value, resultPagination))
 
   const doubtRatioText = computed(() => {
     if (!personTotal.value) return '0/0'
@@ -251,37 +274,153 @@
     }
   ])
 
-  const logColumns = computed<ColumnOption[]>(() => [
-    { prop: 'createdAt', label: '时间', width: 160 },
-    { prop: 'operator', label: '操作人', width: 120 },
-    { prop: 'action', label: '动作', width: 110 },
-    { prop: 'target', label: '对象', minWidth: 100 },
-    { prop: 'remark', label: '备注', minWidth: 140 }
+  const statusTagType = (s: Api.Person.ReviewStatus) => {
+    if (s === 1) return 'success' as const
+    if (s === 2) return 'warning' as const
+    if (s === 3) return 'danger' as const
+    return 'info' as const
+  }
+
+  const resultColumns = computed<ColumnOption[]>(() => [
+    {
+      prop: 'nameWei',
+      label: '对象',
+      minWidth: 120,
+      formatter: (row: ResultRow) => row.nameWei
+    },
+    {
+      prop: 'generation',
+      label: '世代',
+      width: 90,
+      formatter: (row: ResultRow) => (row.generation == null ? '—' : `第${row.generation}世`)
+    },
+    {
+      prop: 'kind',
+      label: '归属',
+      width: 90,
+      formatter: (row: ResultRow) =>
+        h(
+          ElTag,
+          {
+            size: 'small',
+            type: row.kind === '本族' ? 'primary' : row.kind === '姻亲' ? 'info' : 'warning'
+          },
+          () => row.kind
+        )
+    },
+    {
+      prop: 'status',
+      label: '审核状态',
+      width: 100,
+      formatter: (row: ResultRow) => {
+        if (row.status == null) return h('span', { class: 'text-g-400' }, '—')
+        return h(ElTag, { size: 'small', type: statusTagType(row.status) }, () =>
+          statusLabel(row.status!)
+        )
+      }
+    },
+    {
+      prop: 'action',
+      label: '最近动作',
+      width: 120,
+      formatter: (row: ResultRow) => row.action || '—'
+    },
+    {
+      prop: 'operator',
+      label: '操作人',
+      width: 120,
+      formatter: (row: ResultRow) => row.operator || '—'
+    },
+    {
+      prop: 'createdAt',
+      label: '时间',
+      width: 160,
+      formatter: (row: ResultRow) => row.createdAt || '—'
+    },
+    {
+      prop: 'note',
+      label: '备注',
+      minWidth: 140,
+      formatter: (row: ResultRow) => row.note || '—'
+    }
   ])
+
+  const buildResultRows = (
+    persons: Api.Person.Item[],
+    relations: Api.Relationship.Item[],
+    logs: Api.Review.LogItem[]
+  ): ResultRow[] => {
+    const nameSet = new Set(persons.map((p) => p.nameWei))
+    const latestByName = new Map<string, Api.Review.LogItem>()
+    for (const log of logs) {
+      const target = (log.target || '').trim()
+      if (!target || target === '全书' || !nameSet.has(target)) continue
+      if (!latestByName.has(target)) latestByName.set(target, log)
+    }
+
+    const personRows: ResultRow[] = persons
+      .slice()
+      .sort((a, b) => a.generation - b.generation || a.id - b.id)
+      .map((person) => {
+        const log = latestByName.get(person.nameWei)
+        return {
+          key: `person-${person.id}`,
+          nameWei: person.nameWei,
+          generation: person.generation,
+          kind: isAffinalPerson(person, relations) ? '姻亲' : '本族',
+          status: person.reviewStatus ?? 0,
+          action: log?.action || '',
+          operator: log?.operator || '',
+          createdAt: log?.createdAt || '',
+          note: person.reviewNote || log?.remark || ''
+        }
+      })
+
+    const systemRows: ResultRow[] = logs
+      .filter((log) => {
+        const target = (log.target || '').trim()
+        return !target || target === '全书' || !nameSet.has(target)
+      })
+      .map((log) => ({
+        key: `log-${log.id}`,
+        nameWei: log.target || '系统',
+        generation: null,
+        kind: '系统' as const,
+        status: null,
+        action: log.action || '',
+        operator: log.operator || '',
+        createdAt: log.createdAt || '',
+        note: log.remark || ''
+      }))
+
+    return [...systemRows, ...personRows]
+  }
 
   const load = async () => {
     if (!genealogyId.value || isSimple.value) return
     loading.value = true
     try {
-      const [p, d, s, personRes] = await Promise.all([
+      const [p, d, s, personRes, relations] = await Promise.all([
         fetchPendingReview(genealogyId.value),
         fetchDoubtList(genealogyId.value),
         fetchReviewState(genealogyId.value),
         fetchPersonList({
           genealogyId: genealogyId.value,
           current: 1,
-          size: 1,
+          size: 500,
           scope: 'active',
           lineageScope: 'all'
-        })
+        }),
+        fetchRelationList(genealogyId.value)
       ])
       pending.value = p
       doubts.value = d
       reviewState.value = s
       personTotal.value = personRes.total
+      resultRows.value = buildResultRows(personRes.records, relations, s.logs || [])
       pendingPagination.total = p.length
       doubtPagination.total = d.length
-      logPagination.total = s.logs.length
+      resultPagination.total = resultRows.value.length
     } catch (e: any) {
       ElMessage.error(e?.message || '加载失败')
     } finally {
@@ -307,12 +446,12 @@
   const onDoubtPageChange = (page: number) => {
     doubtPagination.current = page
   }
-  const onLogSizeChange = (size: number) => {
-    logPagination.size = size
-    logPagination.current = 1
+  const onResultSizeChange = (size: number) => {
+    resultPagination.size = size
+    resultPagination.current = 1
   }
-  const onLogPageChange = (page: number) => {
-    logPagination.current = page
+  const onResultPageChange = (page: number) => {
+    resultPagination.current = page
   }
 
   const review = async (item: Api.Review.PendingItem, status: Api.Person.ReviewStatus) => {
@@ -387,7 +526,7 @@
     () => {
       pendingPagination.current = 1
       doubtPagination.current = 1
-      logPagination.current = 1
+      resultPagination.current = 1
       load()
     },
     { immediate: true }

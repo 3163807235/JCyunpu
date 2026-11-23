@@ -126,7 +126,11 @@ export function handleError(error: AxiosError<ErrorResponse>): never {
   }
 
   const statusCode = error.response?.status
-  const errorMessage = error.response?.data?.msg || error.message
+  const body = error.response?.data
+  const bodyMsg =
+    body && typeof body === 'object' && 'msg' in body
+      ? String((body as ErrorResponse).msg || '')
+      : ''
   const requestConfig = error.config
 
   // 处理网络错误
@@ -137,12 +141,16 @@ export function handleError(error: AxiosError<ErrorResponse>): never {
     })
   }
 
-  // 处理 HTTP 状态码错误
-  const message = statusCode
-    ? getErrorMessage(statusCode)
-    : errorMessage || $t('httpMsg.requestFailed')
+  // 优先业务 msg；空 500 多为代理连不上后端
+  let message = bodyMsg || error.message || $t('httpMsg.requestFailed')
+  if (!bodyMsg && statusCode) {
+    message =
+      statusCode === ApiStatus.internalServerError && (body === '' || body == null)
+        ? '寻根服务无响应，请确认后端已启动（/api/public）'
+        : getErrorMessage(statusCode)
+  }
   throw new HttpError(message, statusCode || ApiStatus.error, {
-    data: error.response.data,
+    data: body,
     url: requestConfig?.url,
     method: requestConfig?.method?.toUpperCase()
   })

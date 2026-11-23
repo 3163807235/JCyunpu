@@ -1,7 +1,12 @@
-<!-- 系统logo -->
+<!-- 系统 logo · 家传云谱品牌标 -->
 <template>
   <div class="flex-cc">
-    <img :style="logoStyle" src="@imgs/common/logo.webp" alt="logo" class="w-full h-full" />
+    <img
+      :style="logoStyle"
+      src="@imgs/svg/JCyunpu_logo.svg"
+      alt="家传云谱"
+      class="h-auto w-full object-contain"
+    />
   </div>
 </template>
 
@@ -9,7 +14,7 @@
   defineOptions({ name: 'ArtLogo' })
 
   interface Props {
-    /** logo 大小 */
+    /** logo 大小（宽度，高度按比例自适应） */
     size?: number | string
   }
 

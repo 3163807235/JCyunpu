@@ -1,16 +1,33 @@
 server:
   port: ${SERVER_PORT:8080}
+  servlet:
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
+  tomcat:
+    uri-encoding: UTF-8
+    max-http-form-post-size: 80MB
+    max-http-post-size: 80MB
+    max-swallow-size: 80MB
 
 spring:
   application:
     name: jcyunpu-server
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:local}
+  servlet:
+    multipart:
+      max-file-size: 80MB
+      max-request-size: 80MB
   jackson:
     time-zone: Asia/Shanghai
     default-property-inclusion: non_null
+  codec:
+    max-in-memory-size: 80MB
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DB:jcyunpu}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    # utf8mb4：避免寻根等公开接口序列化中文堂号/姓氏时异常
+    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DB:jcyunpu}?useUnicode=true&characterEncoding=UTF-8&connectionCollation=utf8mb4_general_ci&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
     username: ${MYSQL_USER:jcyunpu}
     password: ${MYSQL_PASSWORD:change_me}
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -79,6 +96,8 @@ jcyunpu:
     retention-days: ${RECYCLE_RETENTION_DAYS:30}
     schedule-enabled: ${RECYCLE_SCHEDULE_ENABLED:true}
     cron: ${RECYCLE_CRON:0 15 3 * * ?}
+  pdf-worker:
+    url: ${PDF_WORKER_URL:http://127.0.0.1:3091}
 
 logging:
   level:

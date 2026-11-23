@@ -557,7 +557,7 @@ export function applyStorageUsageDelta(deltaBytes: number, remark: string) {
   const state = readState()
   const deltaMb = deltaBytes / (1024 * 1024)
   state.storageUsedMb = Math.max(0, Number((state.storageUsedMb + deltaMb).toFixed(4)))
-  const changeType: ChangeType = deltaBytes > 0 ? 'consume' : 'manual_purge'
+  const changeType: Api.Subscription.ChangeType = deltaBytes > 0 ? 'consume' : 'manual_purge'
   state.transactions.unshift({
     id: nextTxId(state.transactions),
     quotaType: 'storage',

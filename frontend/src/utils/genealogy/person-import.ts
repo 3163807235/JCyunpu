@@ -557,7 +557,7 @@ export function parsePersonImportWorkbook(wb: XLSX.WorkBook): PersonImportParseR
         nativePlace: cellStr(raw, '籍贯'),
         burialPlace: cellStr(raw, '墓葬地'),
         biography: cellStr(raw, '传纪'),
-        privacyLevel: 2
+        privacyLevel: 1
       }
     })
   })

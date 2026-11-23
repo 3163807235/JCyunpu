@@ -7,46 +7,81 @@ export const brand = {
 
 export const nav = {
   links: [
+    { label: '首页', to: '/' },
     { label: '产品功能', to: '/features' },
+    { label: '寻根', to: '/explore' },
     { label: '版式展示', href: '/#layouts' },
     { label: '定价方案', to: '/pricing' },
-    { label: '客户案例', href: '/#testimonials' },
-    { label: '帮助中心', href: '/#faq' },
-    { label: '关于我们', to: '/about' }
+    { label: '帮助中心', href: '/#faq' }
   ],
   login: '登录',
-  trial: '免费试用'
+  trial: '免费试用',
+  enterApp: '进入工作台',
+  logout: '退出登录'
+}
+
+/** 首页寻根轻量条 · 官网 §2.3 */
+export const exploreStrip = {
+  tag: '寻根',
+  title: '公开族谱，寻根问祖',
+  desc: '浏览家族主动公开的谱牒，感受成品形态。无需登录；在世人物已脱敏。',
+  cta: '去寻根'
 }
 
 export const hero = {
   titleLine1: '让修谱从此简单',
-  titleAccent: '让家族记忆永续传承',
+  titleAccent: '先录本房，再成全谱',
   subtitle:
-    '家传云谱是专业的数字化修谱 SaaS 平台，无需专业排版技能，结构化录入即可生成符合传统规范的谱书。支持多人协作、智能排版、多期续修，让族谱代代相传。',
+    '家传云谱把人丁录入、世系关系与牒记式成稿串在一起。不用先找排版公司，也不用再把名单散落在 Excel 和微信群里——发起人统筹，各房采编分工，预览满意再导出。',
   primaryCta: '免费开始修谱',
-  secondaryCta: '了解产品功能',
-  trusts: ['30天免费试用', '无需信用卡', '500+ 家族的选择']
+  secondaryCta: '看看怎么卡在半路',
+  secondaryHref: '#pain',
+  trusts: ['30天免费试用', '无需信用卡', '先录几十人看效果']
 }
+
+/** 修谱常见卡点 · 官网首页 */
+export const painSection = {
+  tag: '修谱常见卡点',
+  title: '卡在半路的，往往不是决心',
+  desc: '对照一下你现在的做法——家传云谱按当前能力直接对症',
+  items: [
+    {
+      icon: 'ri:file-excel-2-line',
+      title: '资料太散',
+      desc: '各房 Excel、聊天记录、口传对不上。统一字段录入人物与关系，列表和世系图同步。'
+    },
+    {
+      icon: 'ri:printer-line',
+      title: '成品太远',
+      desc: '先排版再改内容，一改就返工。先理顺人丁，再出牒记式预览，满意后再谈印刷导出。'
+    },
+    {
+      icon: 'ri:team-line',
+      title: '协作太累',
+      desc: '发起人变成催办中枢。拥有者建谱，采编录本房（一期角色），权限清楚少扯皮。'
+    }
+  ]
+} as const
 
 export const valuesSection = {
   tag: '核心价值',
   title: '为什么选择家传云谱',
-  desc: '我们将传统修谱工艺与现代技术结合，让每一个家族都能轻松修好自己的家谱',
+  desc: '传统修谱规范 + 线上协作，让中小家族也能跑完首修',
   items: [
     {
       icon: 'ri:file-edit-line',
       title: '降低修谱门槛',
-      desc: '无需专业排版技能，结构化录入即可生成符合传统规范的谱书。支持手动录入与 Excel 批量导入，老少皆宜，让修谱不再是少数人的专利。'
+      desc: '结构化录入即可走向牒记式成稿，支持手动录入与 Excel 导入。个人可用快捷成谱，先出一版再扩大。'
     },
     {
       icon: 'ri:checkbox-circle-line',
       title: '保障修谱质量',
-      desc: '五步标准化流程 + 多人协作 + 校对机制，兼顾效率与严谨。校勘批注、疑点复核、版本对比，确保族谱内容准确可靠。'
+      desc: '五步成谱闭环；一期由拥有者代行校对把关，采编分工录入。流程清楚，内容可追溯。'
     },
     {
-      icon: 'ri:refresh-line',
-      title: '实现永续传承',
-      desc: '版本封存 + 多期续修 + 增量编辑，让族谱代代延续。历史版本永久留存只读，新增内容不篡改史料，家族记忆永不褪色。'
+      icon: 'ri:shield-check-line',
+      title: '数据拿得住',
+      desc: '默认私有、公开由你定；软删除 + 回收站。对外浏览在世脱敏。先试用验证，再决定年付。'
     }
   ]
 } as const
@@ -54,7 +89,7 @@ export const valuesSection = {
 export const processSection = {
   tag: '修谱流程',
   title: '五步成谱，专业严谨',
-  desc: '日常人丁管理与修谱流程双区融合；标准化五步闭环，确保每一部族谱都专业规范',
+  desc: '日常人丁管理与修谱流程双区融合；想快就走快捷成谱',
   steps: [
     { no: '壹', title: '项目启动', desc: '创建族谱，设置堂号始祖，配置项目与团队' },
     { no: '贰', title: '内容编排', desc: '规整世系，撰写谱文，完善章节内容' },
@@ -63,84 +98,114 @@ export const processSection = {
     { no: '伍', title: '发布归档', desc: '版本封存，永久只读，可发起续修' }
   ],
   modes: [
-    { strong: '五步成谱 · 标准模式', text: '— 适合专业修谱团队，仪式感拉满' },
-    { strong: '快捷成谱 · 简易模式', text: '— 适合个人小家族，跳过会审更高效' }
+    { strong: '快捷成谱 · 简易模式', text: '— 个人/小家族先跑通：建谱 → 录人 → 预览' },
+    { strong: '五步成谱 · 标准模式', text: '— 团队首修：启动 → 编排 → 校对 → 排版 → 归档' }
   ]
 }
 
 export const featuresSection = {
   tag: '核心功能',
-  title: '六大核心能力，助力家族修谱',
-  desc: '从信息管理到排版输出，从单人修谱到多人协作，全方位满足修谱需求',
+  title: '一期先把修谱主线做稳',
+  desc: '下列表述对齐当前交付重点；更多版式与角色见版式区「规划中」与页尾',
   items: [
     {
       icon: 'ri:group-line',
       title: '人物与世系管理',
-      desc: '结构化录入人物信息，讳字号、生卒、籍贯、事迹完整记录。自动生成世系图，支持父子、配偶、出继、嗣子等多种亲属关系。'
+      desc: '结构化录入讳字号、世代、生卒等；维护父子、配偶等核心关系，自动生成世系图。'
     },
     {
       icon: 'ri:user-shared-line',
-      title: '多人协作修谱',
-      desc: '邀请房头采编分工录入，校勘员专项审核，角色权限清晰。编辑锁机制防止数据冲突，协作高效有序。'
+      title: '基础协作修谱',
+      desc: '一期开放拥有者 + 采编。邀请房头录本房，汇总在同一部族谱，减少微信群来回。'
     },
     {
       icon: 'ri:book-open-line',
-      title: '智能排版输出',
-      desc: '支持牒记式、苏式垂丝等多种传统版式，排版参数可调，所见即所得预览，一键生成印刷级 PDF。'
+      title: '牒记式排版输出',
+      desc: '一期主打牒记式预览与导出路径。排版参数可调；印刷级 PDF 按套餐开通。'
     },
     {
       icon: 'ri:archive-line',
-      title: '版本快照归档',
-      desc: '发布即封存，历史版本只读不可篡改。支持多期续修，基于上一版增量增补，不篡改历史史料。'
+      title: '发布与归档',
+      desc: '发布即封存、历史只读。多期续修完整体验在后续规划，模型已预留。'
     },
     {
       icon: 'ri:ancient-pavilion-line',
-      title: '家族文化记录',
-      desc: '家规家训、家族大事记、姓氏源流、堂号起源、家族相册，完整记录家族文化传承。'
+      title: '家族文化（最小集）',
+      desc: '一期可记录家规家训与家族大事记；姓氏源流、相册等后续补齐。'
     },
     {
       icon: 'ri:shield-check-line',
       title: '数据安全保障',
-      desc: '回收站 + 软删除二级机制，用户数据自主权，平台永不主动删除。全链路加密，多重备份。'
+      desc: '回收站 + 软删除；公开模式由拥有者配置；寻根仅展示主动全网公开的谱。'
     }
   ]
 } as const
 
 export const layoutsSection = {
   tag: '版式展示',
-  title: '多种传统版式，专业规范',
-  desc: '传承千年谱牒文化，支持多种经典传统版式，满足不同家族的修谱需求',
+  title: '先把牒记式用好',
+  desc: '已上线突出展示，规划中如实标注，不把未交付能力当主卖点',
   items: [
     {
-      badge: 'MVP 已上线',
+      badge: '已上线',
       badgeClass: '',
       title: '牒记式',
-      desc: '以人物传记为主体，按世系排列，清晰易读',
+      desc: '以人物传记为主体，按世系排列，清晰易读，适合中小家族首修',
       preview: 'dieji'
     },
     {
-      badge: '即将上线',
-      badgeClass: '',
+      badge: '规划中',
+      badgeClass: 'coming',
       title: '苏式垂丝',
-      desc: '苏洵创立，世代为经，父子为纬',
+      desc: '苏洵创立，世代为经，父子为纬（后续迭代）',
       preview: 'sushi'
     },
     {
-      badge: 'V1.5',
+      badge: '规划中',
       badgeClass: 'coming',
       title: '欧式分栏',
-      desc: '五世一提，分栏排列，便于查阅',
+      desc: '五世一提，分栏排列（后续迭代）',
       preview: 'oushi'
     },
     {
-      badge: 'V1.5',
+      badge: '规划中',
       badgeClass: 'coming',
       title: '宝塔式',
-      desc: '自上而下宝塔形，直观展现分支',
+      desc: '自上而下展现分支（后续迭代）',
       preview: 'baota'
     }
   ]
 }
+
+/** 信任说明 · 替无法核验的口碑案例 */
+export const trustSection = {
+  tag: '信任说明',
+  title: '敢把家族资料放进来之前',
+  desc: '口碑案例需真实素材后再上；现阶段把边界讲清楚',
+  items: [
+    {
+      icon: 'ri:lock-line',
+      title: '默认私有',
+      desc: '全网公开才会进寻根；族内分享走独立链接。'
+    },
+    {
+      icon: 'ri:eye-off-line',
+      title: '在世脱敏',
+      desc: '对外浏览强制最严在世脱敏，降低误传风险。'
+    },
+    {
+      icon: 'ri:delete-bin-line',
+      title: '误删可恢复',
+      desc: '软删除进入回收站，按产品规则可恢复。'
+    }
+  ]
+} as const
+
+export const roadmapSection = {
+  tag: '后续规划',
+  title: '这些会做，但不是现在主推',
+  items: ['苏式等更多版式', '主编/校勘等完整角色', '多期续修完整体验', '老谱 OCR 正式能力']
+} as const
 
 export const casesSection = {
   tag: '客户案例',
@@ -174,8 +239,8 @@ export const casesSection = {
 export const pricingSection = {
   tag: '定价方案',
   title: '透明定价，按需选择',
-  desc: '从个人小家族到大宗族，总有一款适合你。7 天无理由退款保障',
-  note: '所有套餐均支持 7 天无理由退款 · 可随时升级套餐 · 数据永久留存',
+  desc: '建议先试用跑通建谱与录入，再按家族规模选年付',
+  note: '所有套餐均支持 7 天无理由退款 · 可随时升级套餐 · 详细对比见定价页',
   plans: [
     {
       id: 'trial',
@@ -248,49 +313,41 @@ export const pricingSection = {
 
 export const faqSection = {
   tag: '常见问题',
-  title: '你可能想知道的',
-  desc: '还有其他问题？随时联系我们的客服团队',
+  title: '试用前先看这些',
+  desc: '决策类问题优先；完整帮助仍以产品内说明为准',
   items: [
     {
-      q: '我不会用电脑，能修好谱吗？',
-      a: '完全可以。家传云谱的设计初衷就是降低修谱门槛，界面简洁直观，只需填写表单即可录入人物信息。我们还提供了详细的图文教程和视频教程，客服也可以一对一指导。很多 60 多岁的长辈都在用我们的产品修谱呢。'
+      q: '家人年纪大、电脑一般，能用吗？',
+      a: '录入以表单为主。可先由发起人建谱，再请各房采编只录本房，降低单人负担。'
     },
     {
-      q: '老谱是纸质的，能导入进去吗？',
-      a: '可以的。您可以将老谱扫描成电子版，作为附件上传到系统中作为参考。对于人物数据，我们提供了 Excel 模板，您可以按照模板整理后批量导入。如果老谱数据量大，我们还可以提供数据录入服务（增值服务）。'
+      q: '纸质老谱能直接变成电子谱吗？',
+      a: '一期以手动录入和 Excel 导入为主。AI 老谱识别仍在验证，通过后再正式推广。'
     },
     {
-      q: '数据存在你们平台，安全吗？',
-      a: '非常安全。我们采用银行级别的数据加密标准，全链路 HTTPS 加密传输，数据多重备份。更重要的是，用户数据完全归用户所有，我们承诺永不主动删除用户数据。删除操作采用“回收站 30 天可恢复 + 软删除永久保留”的二级机制，确保数据不会误删丢失。'
+      q: '数据安全吗？到期会清掉吗？',
+      a: '支持回收站与软删除；公开范围由拥有者配置。订阅与留存以产品说明和套餐为准。'
     },
     {
-      q: '订阅到期后，我的族谱数据会被删除吗？',
-      a: '绝对不会。订阅到期后，您的族谱数据会完整保留，只是进入只读模式——您仍然可以浏览和查看所有内容，只是不能新增和编辑。只要您不主动删除，数据会一直保留。续费后立即恢复全部操作权限。'
+      q: '现在有苏式垂丝吗？',
+      a: '一期主打牒记式。苏式等版式在规划中，版式区已标注，不作为当前交付承诺。'
     },
     {
-      q: '可以多人一起修谱吗？怎么协作？',
-      a: '可以的。您可以邀请家族成员加入协作，不同角色有不同权限：拥有者管理全局，主编负责统筹，采编负责录入数据，校勘负责审核校对。每个房头可以安排专人录入本房信息，进度一目了然，效率大大提升。'
+      q: '可以多人一起修吗？',
+      a: '可以。一期为拥有者 + 采编；更细角色与双审流程后续迭代。'
     },
     {
-      q: '生成的 PDF 可以直接印刷吗？',
-      a: '完全可以。我们生成的是印刷级高清 PDF，分辨率 300DPI，支持 CMYK 色彩模式，可直接交付印刷厂印刷。我们还提供版式参数调整功能，您可以根据印刷厂的要求调整页边距、出血位等参数。'
-    },
-    {
-      q: '支持苏式垂丝图吗？效果怎么样？',
-      a: '苏式垂丝图正在紧张开发中，预计 V1.5 版本正式上线。我们采用了先进的自动布局算法，可以根据人物数量智能调整排版，确保垂丝图美观规范。MVP 版本先上牒记式，您可以先用起来，苏式上线后可直接切换。'
-    },
-    {
-      q: '修到一半可以暂停吗？下次可以继续吗？',
-      a: '当然可以。修谱是一个长期工程，您随时可以暂停，数据会自动保存在云端。下次登录后从断点继续，完全不受影响。我们的版本快照机制还能记录每个阶段的状态，让您的修谱历程有迹可循。'
+      q: '生成的稿能拿去印刷吗？',
+      a: '试用侧重预览核对；印刷级 PDF 导出按套餐开通，避免未定稿就付排版费。'
     }
   ]
 }
 
 export const ctaSection = {
   title: '开始你的家族修谱之旅',
-  desc: '30 天免费试用，无需信用卡，随时可取消。\n让家族的故事，从这里开始传承。',
+  desc: '30 天免费试用，无需信用卡。\n先录本房一版，再召集全族。',
   button: '立即免费注册',
-  trust: '已有 500+ 家族选择家传云谱 · 7 天无理由退款保障'
+  trust: '7 天无理由退款保障 · 注册即可创建族谱'
 }
 
 export const footer = {
@@ -300,6 +357,7 @@ export const footer = {
       title: '产品',
       links: [
         { label: '功能介绍', to: '/features' },
+        { label: '寻根', to: '/explore' },
         { label: '定价方案', to: '/pricing' },
         { label: '版式展示', href: '/#layouts' },
         { label: '更新日志', href: '#', badge: 'V1.5' },
@@ -342,16 +400,20 @@ export const footer = {
     { label: '隐私政策', href: '#' },
     { label: '服务条款', href: '#' }
   ],
-  /** 备案号请替换为实际核准编号；链接保持工信部 / 公安部查询入口 */
+  /** 备案号；链接保持工信部 / 公安部查询入口 */
   filings: [
     {
-      label: '京ICP备XXXXXXXX号',
-      href: 'https://beian.miit.gov.cn/'
+      label: '黔ICP备2026015573号',
+      href: 'https://beian.miit.gov.cn/',
+      icon: undefined as string | undefined,
+      image: false
     },
     {
-      label: '京公网安备 XXXXXXXXXXXX号',
-      href: 'https://www.beian.gov.cn/portal/registerSystemInfo?recordcode=XXXXXXXXXXXX',
-      icon: 'ri:shield-check-line'
+      label: '贵公网安备52032702000223号',
+      href: 'https://www.beian.gov.cn/portal/registerSystemInfo?recordcode=52032702000223',
+      icon: undefined as string | undefined,
+      /** 公安联网备案图标（见 assets/images/Filing icon.png） */
+      image: true
     }
   ]
 }

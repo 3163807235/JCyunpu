@@ -151,9 +151,7 @@ public class ShareLinkService {
                 .orderByAsc(Person::getId));
     List<Map<String, Object>> publicPersons = new ArrayList<>();
     for (Person p : persons) {
-      if (p.getPrivacyLevel() != null && p.getPrivacyLevel() == 3) {
-        continue;
-      }
+      // MVP：不按 person.privacy_level 过滤（§1.8.3）
       Map<String, Object> row = new LinkedHashMap<>();
       row.put("id", p.getId());
       row.put("personNo", p.getPersonNo());

@@ -16,6 +16,8 @@ import com.jcyunpu.genealogy.mapper.GenealogyMapper;
 import com.jcyunpu.ops.dto.FreezeUserRequest;
 import com.jcyunpu.ops.dto.OpsAuditItemResponse;
 import com.jcyunpu.ops.dto.OpsDashboardResponse;
+import com.jcyunpu.ops.dto.OpsDashboardRiskItem;
+import com.jcyunpu.ops.dto.OpsDashboardTrendPoint;
 import com.jcyunpu.ops.dto.OpsOrderItemResponse;
 import com.jcyunpu.ops.dto.OpsUserItemResponse;
 import com.jcyunpu.ops.support.AdminGuard;
@@ -35,8 +37,11 @@ import com.jcyunpu.user.entity.UserAccount;
 import com.jcyunpu.user.mapper.UserAccountMapper;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,6 +49,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -71,6 +77,13 @@ public class OpsService {
 
   public OpsDashboardResponse dashboard() {
     adminGuard.requireAdmin();
+    LocalDateTime now = LocalDateTime.now();
+    LocalDate today = now.toLocalDate();
+    LocalDateTime dayStart = today.atStartOfDay();
+    LocalDateTime weekStart = today.minusDays(6).atStartOfDay();
+    LocalDateTime monthStart = YearMonth.from(today).atDay(1).atStartOfDay();
+    LocalDateTime trendStart = today.minusDays(13).atStartOfDay();
+
     long userTotal = userAccountMapper.selectCount(null);
     long genealogyTotal =
         genealogyMapper.selectCount(
@@ -88,18 +101,14 @@ public class OpsService {
             .divide(BigDecimal.valueOf(1024L * 1024L), 2, RoundingMode.HALF_UP)
             .doubleValue();
 
-    LocalDateTime monthStart = YearMonth.now().atDay(1).atStartOfDay();
-    List<Order> monthPaid =
+    List<Order> paidRecent =
         orderMapper.selectList(
             new LambdaQueryWrapper<Order>()
                 .eq(Order::getPaymentStatus, 1)
-                .ge(Order::getPaidAt, monthStart));
-    double monthAmount =
-        monthPaid.stream()
-            .map(Order::getAmount)
-            .filter(Objects::nonNull)
-            .mapToDouble(BigDecimal::doubleValue)
-            .sum();
+                .ge(Order::getPaidAt, trendStart));
+    Aggregate todayAgg = aggregateOrders(paidRecent, dayStart, null);
+    Aggregate weekAgg = aggregateOrders(paidRecent, weekStart, null);
+    Aggregate monthAgg = aggregateOrders(paidRecent, monthStart, null);
 
     long paidUserCount =
         subscriptionMapper.selectCount(
@@ -123,7 +132,11 @@ public class OpsService {
       stageCounts.put(i, 0L);
     }
     List<Project> projects = projectMapper.selectList(null);
+    long continuationCount = 0L;
     for (Project p : projects) {
+      if (p.getProjectType() != null && p.getProjectType() == 2) {
+        continuationCount++;
+      }
       int stage = p.getCurrentStage() == null ? 1 : p.getCurrentStage();
       if (stage < 1 || stage > 5) {
         continue;
@@ -131,7 +144,6 @@ public class OpsService {
       stageCounts.merge(stage, 1L, Long::sum);
     }
 
-    LocalDateTime now = LocalDateTime.now();
     LocalDateTime soon = now.plusDays(7);
     long expireSoon =
         subscriptionMapper.selectCount(
@@ -145,19 +157,190 @@ public class OpsService {
                 .eq(Subscription::getStatus, 1)
                 .apply("person_used >= person_quota"));
 
+    List<OpsDashboardTrendPoint> trends = buildTrends(today, paidRecent);
+    List<OpsDashboardRiskItem> risks = buildRisks(expireSoon, exhausted);
+
     return OpsDashboardResponse.builder()
         .userTotal(userTotal)
         .activeGenealogyUsers((long) ownerIds.size())
         .genealogyTotal(genealogyTotal)
         .personTotal(personTotal)
         .storageUsedMb(storageMb)
-        .orderMonthCount((long) monthPaid.size())
-        .orderMonthAmount(monthAmount)
+        .orderTodayCount(todayAgg.count)
+        .orderTodayAmount(todayAgg.amount)
+        .orderWeekCount(weekAgg.count)
+        .orderWeekAmount(weekAgg.amount)
+        .orderMonthCount(monthAgg.count)
+        .orderMonthAmount(monthAgg.amount)
         .paidUserCount(paidUserCount)
+        .projectTotal((long) projects.size())
+        .continuationCount(continuationCount)
         .stageCounts(stageCounts)
         .expireSoonCount(expireSoon)
         .quotaExhaustedCount(exhausted)
+        .trends(trends)
+        .risks(risks)
         .build();
+  }
+
+  private record Aggregate(long count, double amount) {}
+
+  private Aggregate aggregateOrders(
+      List<Order> orders, LocalDateTime fromInclusive, LocalDateTime toExclusive) {
+    long count = 0;
+    BigDecimal sum = BigDecimal.ZERO;
+    for (Order o : orders) {
+      LocalDateTime paidAt = o.getPaidAt();
+      if (paidAt == null) {
+        continue;
+      }
+      if (fromInclusive != null && paidAt.isBefore(fromInclusive)) {
+        continue;
+      }
+      if (toExclusive != null && !paidAt.isBefore(toExclusive)) {
+        continue;
+      }
+      count++;
+      if (o.getAmount() != null) {
+        sum = sum.add(o.getAmount());
+      }
+    }
+    return new Aggregate(count, sum.setScale(2, RoundingMode.HALF_UP).doubleValue());
+  }
+
+  private List<OpsDashboardTrendPoint> buildTrends(LocalDate today, List<Order> paidRecent) {
+    DateTimeFormatter fmt = DateTimeFormatter.ISO_LOCAL_DATE;
+    LocalDate from = today.minusDays(13);
+    LocalDateTime fromDt = from.atStartOfDay();
+
+    Map<LocalDate, Long> usersByDay =
+        countByDay(
+            userAccountMapper.selectList(
+                new LambdaQueryWrapper<UserAccount>()
+                    .ge(UserAccount::getCreatedAt, fromDt)
+                    .select(UserAccount::getCreatedAt)),
+            UserAccount::getCreatedAt);
+    Map<LocalDate, Long> genealogiesByDay =
+        countByDay(
+            genealogyMapper.selectList(
+                new LambdaQueryWrapper<Genealogy>()
+                    .ge(Genealogy::getCreatedAt, fromDt)
+                    .ne(Genealogy::getStatus, 3)
+                    .select(Genealogy::getCreatedAt)),
+            Genealogy::getCreatedAt);
+
+    Map<LocalDate, Aggregate> ordersByDay = new HashMap<>();
+    for (Order o : paidRecent) {
+      if (o.getPaidAt() == null) {
+        continue;
+      }
+      LocalDate d = o.getPaidAt().toLocalDate();
+      Aggregate prev = ordersByDay.getOrDefault(d, new Aggregate(0, 0));
+      double amt = o.getAmount() == null ? 0D : o.getAmount().doubleValue();
+      ordersByDay.put(d, new Aggregate(prev.count + 1, prev.amount + amt));
+    }
+
+    List<OpsDashboardTrendPoint> points = new ArrayList<>(14);
+    for (int i = 0; i < 14; i++) {
+      LocalDate d = from.plusDays(i);
+      Aggregate oa = ordersByDay.getOrDefault(d, new Aggregate(0, 0));
+      points.add(
+          OpsDashboardTrendPoint.builder()
+              .date(d.format(fmt))
+              .users(usersByDay.getOrDefault(d, 0L))
+              .genealogies(genealogiesByDay.getOrDefault(d, 0L))
+              .orders(oa.count)
+              .revenue(
+                  BigDecimal.valueOf(oa.amount).setScale(2, RoundingMode.HALF_UP).doubleValue())
+              .build());
+    }
+    return points;
+  }
+
+  private <T> Map<LocalDate, Long> countByDay(
+      List<T> rows, Function<T, LocalDateTime> timeGetter) {
+    Map<LocalDate, Long> map = new HashMap<>();
+    for (T row : rows) {
+      LocalDateTime t = timeGetter.apply(row);
+      if (t == null) {
+        continue;
+      }
+      map.merge(t.toLocalDate(), 1L, Long::sum);
+    }
+    return map;
+  }
+
+  private List<OpsDashboardRiskItem> buildRisks(long expireSoon, long exhausted) {
+    List<OpsDashboardRiskItem> risks = new ArrayList<>();
+    if (expireSoon > 0) {
+      risks.add(
+          OpsDashboardRiskItem.builder()
+              .level("warning")
+              .title("订阅即将过期")
+              .summary("7 天内到期的有效订阅，建议跟进续费")
+              .action("users")
+              .count(expireSoon)
+              .build());
+    }
+    if (exhausted > 0) {
+      risks.add(
+          OpsDashboardRiskItem.builder()
+              .level("danger")
+              .title("人物额度耗尽")
+              .summary("人物已用尽额度的活跃订阅租户")
+              .action("users")
+              .count(exhausted)
+              .build());
+    }
+
+    List<OperationLog> recentAdmin =
+        operationLogMapper.selectList(
+            new LambdaQueryWrapper<OperationLog>()
+                .eq(OperationLog::getLogCategory, "admin")
+                .orderByDesc(OperationLog::getCreatedAt)
+                .last("LIMIT 8"));
+    Map<Long, String> nameCache = new HashMap<>();
+    for (OperationLog log : recentAdmin) {
+      String adminName = resolveAdminName(log.getAdminUserId(), nameCache);
+      risks.add(
+          OpsDashboardRiskItem.builder()
+              .level("info")
+              .title(adminName + " · " + (log.getAction() == null ? "操作" : log.getAction()))
+              .summary(
+                  StringUtils.hasText(log.getChangeSummary())
+                      ? log.getChangeSummary()
+                      : DateTimes.format(log.getCreatedAt()))
+              .action("audit")
+              .count(1L)
+              .build());
+    }
+
+    if (risks.isEmpty()) {
+      risks.add(
+          OpsDashboardRiskItem.builder()
+              .level("info")
+              .title("暂无风险异动")
+              .summary("平台运行平稳，可继续关注订单与用户增长")
+              .action("orders")
+              .count(0L)
+              .build());
+    }
+    return risks;
+  }
+
+  private String resolveAdminName(Long adminUserId, Map<Long, String> nameCache) {
+    if (adminUserId == null) {
+      return "管理员";
+    }
+    return nameCache.computeIfAbsent(
+        adminUserId,
+        id -> {
+          UserAccount u = userAccountMapper.selectById(id);
+          if (u == null) {
+            return "管理员";
+          }
+          return StringUtils.hasText(u.getNickname()) ? u.getNickname() : "用户" + id;
+        });
   }
 
   public PageResult<OpsUserItemResponse> listUsers(

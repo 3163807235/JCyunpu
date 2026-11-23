@@ -67,8 +67,10 @@
   const payStatusLabel = (s: Api.Subscription.PaymentStatus) =>
     ({ 0: '待支付', 1: '已支付', 2: '已取消', 3: '已退款', 4: '超时' })[s] || String(s)
 
-  const payMethodLabel = (m?: Api.Subscription.PaymentMethod) =>
-    ({ wechat: '微信', alipay: '支付宝', balance: '余额', manual: '人工' })[m || ''] || '—'
+  const payMethodLabel = (m?: string) =>
+    ({ wechat: '微信', alipay: '支付宝', balance: '余额', manual: '人工' } as Record<string, string>)[
+      m || ''
+    ] || '—'
 
   const statusTagType = (
     s: Api.Subscription.PaymentStatus
@@ -141,7 +143,7 @@
       prop: 'ops',
       label: '操作',
       width: 90,
-      fixed: 'right',
+      fixed: 'right' as const,
       formatter: (r: AdminOrder) =>
         h(ElButton, { link: true, type: 'primary', onClick: () => openDetail(r) }, () => '详情')
     }

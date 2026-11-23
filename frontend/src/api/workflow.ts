@@ -8,6 +8,7 @@ import {
   mockGetReviewState,
   mockListDoubtItems,
   mockListPendingReview,
+  mockDeleteArchivedProject,
   mockListSnapshots,
   mockLockLayout,
   mockPublishArchive,
@@ -28,44 +29,72 @@ async function resolveActiveProjectId(genealogyId: number): Promise<number> {
   return active.id
 }
 
-export function fetchPendingReview(genealogyId: number) {
+export async function fetchPendingReview(genealogyId: number) {
   if (isWorkflowMockEnabled()) return mockListPendingReview(genealogyId)
-  throw new Error('待审列表接口尚未对接')
+  const projectId = await resolveActiveProjectId(genealogyId)
+  return request.get<Api.Review.PendingItem[]>({
+    url: `/api/genealogy/${genealogyId}/projects/${projectId}/review/pending`
+  })
 }
 
-export function fetchDoubtList(genealogyId: number) {
+export async function fetchDoubtList(genealogyId: number) {
   if (isWorkflowMockEnabled()) return mockListDoubtItems(genealogyId)
-  throw new Error('疑点台账接口尚未对接')
+  const projectId = await resolveActiveProjectId(genealogyId)
+  return request.get<Api.Review.DoubtItem[]>({
+    url: `/api/genealogy/${genealogyId}/projects/${projectId}/review/doubts`
+  })
 }
 
-export function fetchReviewState(genealogyId: number) {
+export async function fetchReviewState(genealogyId: number) {
   if (isWorkflowMockEnabled()) return mockGetReviewState(genealogyId)
-  throw new Error('审核状态接口尚未对接')
+  const projectId = await resolveActiveProjectId(genealogyId)
+  return request.get<{
+    finalPassed: boolean
+    finalPassedAt?: string
+    logs: Api.Review.LogItem[]
+  }>({
+    url: `/api/genealogy/${genealogyId}/projects/${projectId}/review/state`
+  })
 }
 
-export function fetchReviewPerson(
+export async function fetchReviewPerson(
   genealogyId: number,
   personId: number,
   status: Api.Person.ReviewStatus,
   note?: string
 ) {
   if (isWorkflowMockEnabled()) return mockReviewPerson(genealogyId, personId, status, note)
-  throw new Error('审核人物接口尚未对接')
+  const projectId = await resolveActiveProjectId(genealogyId)
+  return request.post<void>({
+    url: `/api/genealogy/${genealogyId}/projects/${projectId}/review/persons/${personId}`,
+    data: { status, note: note || '' }
+  })
 }
 
-export function fetchResolveDoubt(
+export async function fetchResolveDoubt(
   genealogyId: number,
   personId: number,
   pass: boolean,
   note: string
 ) {
   if (isWorkflowMockEnabled()) return mockResolveDoubt(genealogyId, personId, pass, note)
-  throw new Error('疑点处理接口尚未对接')
+  const projectId = await resolveActiveProjectId(genealogyId)
+  return request.post<void>({
+    url: `/api/genealogy/${genealogyId}/projects/${projectId}/review/doubts/${personId}/resolve`,
+    data: { pass, note }
+  })
 }
 
-export function fetchFinalPass(genealogyId: number) {
+export async function fetchFinalPass(genealogyId: number) {
   if (isWorkflowMockEnabled()) return mockFinalPass(genealogyId)
-  throw new Error('终审放行接口尚未对接')
+  const projectId = await resolveActiveProjectId(genealogyId)
+  return request.post<{
+    finalPassed: boolean
+    finalPassedAt?: string
+    logs: Api.Review.LogItem[]
+  }>({
+    url: `/api/genealogy/${genealogyId}/projects/${projectId}/review/final-pass`
+  })
 }
 
 export function fetchLayoutState(genealogyId: number) {
@@ -91,9 +120,33 @@ export function fetchLayoutState(genealogyId: number) {
   }))
 }
 
-export function fetchSetLayoutType(genealogyId: number, layoutType: Api.Layout.LayoutType) {
+export async function fetchSetLayoutType(genealogyId: number, layoutType: Api.Layout.LayoutType) {
   if (isWorkflowMockEnabled()) return mockSetLayoutType(genealogyId, layoutType)
-  throw new Error('设置版式接口尚未对接')
+  const projectId = await resolveActiveProjectId(genealogyId)
+  await request.put({
+    url: `/api/genealogy/${genealogyId}/projects/${projectId}/layout/type`,
+    data: { layoutType }
+  })
+}
+
+/** 保存成册版式参数 · layout_config.volume */
+export async function fetchSaveVolumeConfig(
+  genealogyId: number,
+  volumeConfig: Api.Layout.VolumeConfig
+) {
+  // 避免 Vue Proxy / 缺字段导致 PUT body 变成 {}，后端会静默落成默认值
+  const payload = JSON.parse(JSON.stringify(volumeConfig || {})) as Api.Layout.VolumeConfig
+  if (!payload || (payload.paper == null && payload.margin == null && payload.geometryUnit == null)) {
+    throw new Error('版式参数为空，无法保存')
+  }
+  if (isWorkflowMockEnabled()) {
+    return { volumeConfig: payload } as Api.Genealogy.ProjectInfo
+  }
+  const projectId = await resolveActiveProjectId(genealogyId)
+  return request.put<Api.Genealogy.ProjectInfo>({
+    url: `/api/genealogy/${genealogyId}/projects/${projectId}/layout/volume`,
+    data: payload
+  })
 }
 
 export function fetchLockLayout(genealogyId: number) {
@@ -121,11 +174,20 @@ export function fetchUnlockLayout(genealogyId: number) {
   throw new Error('请通过「回退至校对」解锁版式')
 }
 
-export async function fetchCreatePdfJob(genealogyId: number) {
+export async function fetchCreatePdfJob(
+  genealogyId: number,
+  payload?: {
+    svgPages: string[]
+    pageWidthPx?: number
+    pageHeightPx?: number
+  }
+) {
   if (isArchiveMockEnabled()) return mockCreatePdfJob(genealogyId)
   const projectId = await resolveActiveProjectId(genealogyId)
   const job = await request.post<Api.Layout.PdfJob>({
-    url: `/api/genealogy/${genealogyId}/projects/${projectId}/pdf`
+    url: `/api/genealogy/${genealogyId}/projects/${projectId}/pdf`,
+    params: payload || undefined,
+    timeout: 600000
   })
   return {
     id: job.id,
@@ -138,9 +200,12 @@ export async function fetchCreatePdfJob(genealogyId: number) {
   } as Api.Layout.PdfJob
 }
 
-export function fetchDiejiPreview(genealogyId: number) {
+export async function fetchDiejiPreview(genealogyId: number) {
   if (isWorkflowMockEnabled()) return mockDiejiPreview(genealogyId)
-  throw new Error('牒记预览接口尚未对接')
+  const projectId = await resolveActiveProjectId(genealogyId)
+  return request.get<Api.Layout.DiejiEntry[]>({
+    url: `/api/genealogy/${genealogyId}/projects/${projectId}/layout/dieji-preview`
+  })
 }
 
 export function fetchSnapshots(genealogyId: number) {
@@ -161,6 +226,29 @@ export async function fetchPublishArchive(
   return request.post<Api.Archive.Snapshot>({
     url: `/api/genealogy/${genealogyId}/projects/${projectId}/archive`,
     data: { privacy }
+  })
+}
+
+/** 运营管理员强制删除已归档修谱项目（含快照）· 产品 §3.4 页面 09 例外 */
+export async function fetchDeleteArchivedProject(genealogyId: number, projectId: number) {
+  if (isArchiveMockEnabled()) return mockDeleteArchivedProject(genealogyId, projectId)
+  return request.del<void>({
+    url: `/api/genealogy/${genealogyId}/projects/${projectId}/archived`
+  })
+}
+
+/** 简易模式：排版页确认纳入（清 layout_dirty + 批量 review 通过） */
+export async function fetchConfirmDirty(genealogyId: number) {
+  if (isWorkflowMockEnabled()) {
+    const { markAllPersonsReviewed } = await import('@/mock/person')
+    const { mockSetLayoutDirty } = await import('@/mock/genealogy')
+    markAllPersonsReviewed(genealogyId)
+    mockSetLayoutDirty(genealogyId, 0)
+    return
+  }
+  const projectId = await resolveActiveProjectId(genealogyId)
+  await request.post({
+    url: `/api/genealogy/${genealogyId}/projects/${projectId}/layout/confirm-dirty`
   })
 }
 

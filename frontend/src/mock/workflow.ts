@@ -402,9 +402,11 @@ export async function mockPublishArchive(
   const existing = readSnapshots().filter((s) => s.genealogyId === genealogyId)
   const batchNo = existing.length + 1
 
+  const snapId = Date.now()
   const snapshot: Api.Archive.Snapshot = {
-    id: Date.now(),
+    id: snapId,
     genealogyId,
+    projectId: snapId,
     batchNo,
     title: `${genealogyName}·第${batchNo}期归档`,
     layoutType: layout.layoutType,
@@ -424,6 +426,19 @@ export async function mockPublishArchive(
 
   // 归档后保持锁定；标记族谱阶段已在外部 setStage(6)
   return snapshot
+}
+
+/** 运营管理员强制删除已归档项目（Mock：按 projectId 或快照 id 删） */
+export async function mockDeleteArchivedProject(genealogyId: number, projectId: number) {
+  await delay()
+  const list = readSnapshots().filter(
+    (s) =>
+      !(
+        s.genealogyId === genealogyId &&
+        (s.projectId === projectId || s.id === projectId)
+      )
+  )
+  writeSnapshots(list)
 }
 
 /** 牒记式预览条目 */

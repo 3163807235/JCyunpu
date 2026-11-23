@@ -170,7 +170,14 @@ async function handleRouteGuard(
   }
 
   // 3. 处理动态路由注册
+  // 官网/寻根/分享等静态页不依赖工作台菜单；避免过期 token 初始化失败把访客踢去登录
   if (!routeRegistry?.isRegistered() && userStore.isLogin) {
+    if (isStaticRoute(to.path)) {
+      setWorktab(to)
+      setPageTitle(to)
+      next()
+      return
+    }
     // 防止并发请求（快速连续导航场景）
     if (routeInitInProgress) {
       // 正在初始化中，等待完成后重新导航

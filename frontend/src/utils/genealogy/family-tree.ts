@@ -1,5 +1,5 @@
 /**
- * 将活数据人物 + 关系转为 vue-family-tree-chart 的 FamilyNode 树
+ * 将活数据人物 + 关系转为 family-tree-chart 的 FamilyNode 树
  *
  * 关系约定（产品 §1.7 / §3.4）：
  * - 父子：from=子，to=父
@@ -8,7 +8,7 @@
  * 组件约定：spouse: string[] 为同一主节点旁的多任配偶文字（非独立节点）。
  */
 
-import type { FamilyNode } from 'vue-family-tree-chart'
+import type { FamilyNode } from 'family-tree-chart'
 import { FATHER_REL_TYPES } from '@/mock/relationship'
 import { isXingdiUnknown } from '@/utils/genealogy/xingdi'
 import { isAffinalPerson } from '@/utils/genealogy/person-lineage'

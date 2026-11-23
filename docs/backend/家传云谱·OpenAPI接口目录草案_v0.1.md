@@ -104,7 +104,7 @@
 | POST | `/api/genealogy/{id}/persons` | Collab+额度 | 新增；扣人物额度 | P0 |
 | GET | `/api/genealogy/{id}/persons/{personId}` | 可访问者 | 详情；在世脱敏 | P0 |
 | PUT | `/api/genealogy/{id}/persons/{personId}` | Collab | 编辑；流程期可能重置 review_status | P0 |
-| DELETE | `/api/genealogy/{id}/persons/{personId}` | Collab | 软删进回收逻辑 | P0 |
+| DELETE | `/api/genealogy/{id}/persons/{personId}` | Collab | 软删进回收；有子女/配偶/其他关联则 23008 拒绝 | P0 |
 | GET | `/api/genealogy/{id}/relationships` | 可访问者 | 关系列表 / 图谱数据 | P0 |
 | POST | `/api/genealogy/{id}/relationships` | Collab | 新增关系；关联人 review 重置规则 | P0 |
 | PUT | `/api/genealogy/{id}/relationships/{rid}` | Collab | 修改 | P0 |
@@ -123,7 +123,14 @@
 | PUT | `/api/genealogy/{id}/projects/{pid}` | 授权角色 | 团队配置等 | P0 |
 | POST | `/api/genealogy/{id}/projects/{pid}/advance` | 授权角色 | 推进阶段；服务端门禁 | P0 |
 | POST | `/api/genealogy/{id}/projects/{pid}/rollback` | 授权角色 | 回退；解锁规则 | P0 |
-| POST | `/api/genealogy/{id}/projects/{pid}/review/*` | 校勘/拥有者 | 审核批注、终审放行（标准模式） | P0 |
+| GET | `/api/genealogy/{id}/projects/{pid}/review/pending` | 校勘/拥有者 | 待审列表（未审/待整改人物） | P0 |
+| GET | `/api/genealogy/{id}/projects/{pid}/review/doubts` | 校勘/拥有者 | 疑点台账 | P0 |
+| GET | `/api/genealogy/{id}/projects/{pid}/review/state` | 校勘/拥有者 | 终审状态与审核日志 | P0 |
+| POST | `/api/genealogy/{id}/projects/{pid}/review/persons/{personId}` | 校勘/拥有者 | 审核人物（通过/存疑/驳回） | P0 |
+| POST | `/api/genealogy/{id}/projects/{pid}/review/doubts/{personId}/resolve` | 校勘/拥有者 | 解除存疑 / 补备注 | P0 |
+| POST | `/api/genealogy/{id}/projects/{pid}/review/final-pass` | 校勘/拥有者 | 终审放行（标准模式；3→4 门禁） | P0 |
+| PUT | `/api/genealogy/{id}/projects/{pid}/layout/type` | 授权 | 设置版式（MVP 仅 dieji） | P0 |
+| GET | `/api/genealogy/{id}/projects/{pid}/layout/dieji-preview` | 可访问者 | 牒记式预览条目 | P0 |
 | POST | `/api/genealogy/{id}/projects/{pid}/layout/lock` | 授权 | 版式锁定 | P0 |
 | POST | `/api/genealogy/{id}/projects/{pid}/layout/confirm-dirty` | 简易模式 | 活数据变更一键确认 | P0 |
 
@@ -159,11 +166,21 @@
 | POST | `/api/genealogy/{id}/projects/{pid}/pdf` | 授权+套餐 | 创建 PDF 任务；layout_dirty=1 禁止 | P0 |
 | GET | `/api/tasks/{taskId}` | User | 查询异步任务状态 | P0 |
 | POST | `/api/genealogy/{id}/projects/{pid}/archive` | 授权 | 发布归档；写快照 | P0 |
+| DELETE | `/api/genealogy/{id}/projects/{pid}/archived` | R_ADMIN | 强制删除已归档修谱项目及其 VersionSnapshot；写运营审计；不删活数据 | P0 |
 | GET | `/api/genealogy/{id}/versions` | 可访问者 | 版本列表 | P0 |
 | GET | `/api/genealogy/{id}/versions/{vid}` | 可访问者 | 快照元信息 | P1 |
 | POST | `/api/genealogy/{id}/share-links` | Owner/授权 | 只读分享；返回 token | P0 |
 | GET | `/api/s/{token}` 或 `/api/share/{token}` | Public | 分享只读数据 | P0 |
 | DELETE | `/api/genealogy/{id}/share-links/{sid}` | Owner | 撤销 | P1 |
+
+### 9.1 寻根 · 全网公开发现（`privacy_mode=3`）
+
+> 产品 §1.8.1 模式 3；官网「寻根」入口。仅返回已设为全网公开的族谱；访客强制最严格在世脱敏；人物仅 `privacy_level=1`。
+
+| 方法 | 路径 | 权限 | 说明 | 优先级 |
+|------|------|------|------|--------|
+| GET | `/api/public/genealogies` | Public | 公开族谱分页检索（keyword / surname） | P1 |
+| GET | `/api/public/genealogies/{id}` | Public | 公开族谱只读详情（脱敏人物 + 关系，供世系图） | P1 |
 
 ---
 

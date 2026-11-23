@@ -205,7 +205,7 @@ function getGenealogyOrThrow(id: number): Api.Genealogy.Item {
 export function resolveMembership(
   genealogy: Api.Genealogy.Item,
   userId = MOCK_CURRENT_USER_ID
-): Api.Genealogy.Membership {
+): Api.Genealogy.Membership | 'none' {
   const ownerId = genealogy.ownerUserId ?? MOCK_CURRENT_USER_ID
   if (ownerId === userId) return 'owner'
   const member = readMembers().find(

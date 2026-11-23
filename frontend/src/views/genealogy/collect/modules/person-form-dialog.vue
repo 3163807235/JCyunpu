@@ -15,10 +15,7 @@
       :closable="false"
       :title="lockHolderText"
     />
-    <p
-      v-if="isAffinalSpouseEdit"
-      class="mb-3 text-sm text-g-600 inline-flex items-center gap-1"
-    >
+    <p v-if="isAffinalSpouseEdit" class="mb-3 text-sm text-g-600 inline-flex items-center gap-1">
       姻亲人物
       <PageTipIcon
         content="当前编辑的是婚配人物（姻亲）。可维护本人信息；与本家主系的婚配关系在主系人物上管理。"
@@ -219,7 +216,7 @@
         </ElCol>
       </ElRow>
 
-      <!-- 婚配主入口 · §3.4；隐私级别沿用默认族内可见，不在录入时打扰 -->
+      <!-- 婚配主入口 · §3.4；MVP 不上线人物隐私三档（§1.8.3），提交默认 privacyLevel=1 -->
       <ElFormItem v-if="!isAffinalSpouseEdit" label="婚配">
         <div class="flex flex-col gap-2 w-full">
           <div
@@ -500,7 +497,7 @@
     nativePlace: '',
     burialPlace: '',
     biography: '',
-    privacyLevel: 2,
+    privacyLevel: 1,
     zibeiDoubt: false
   })
 
@@ -776,7 +773,7 @@
         nativePlace: item.nativePlace || '',
         burialPlace: item.burialPlace || '',
         biography: item.biography || '',
-        privacyLevel: item.privacyLevel,
+        privacyLevel: 1,
         zibeiDoubt: !!item.zibeiDoubt
       })
       applyNameParts(item.nameWei || '', false)
@@ -796,7 +793,7 @@
         nativePlace: '',
         burialPlace: '',
         biography: '',
-        privacyLevel: 2,
+        privacyLevel: 1,
         zibeiDoubt: false
       })
       // 新增：自动带入族谱姓氏
@@ -825,8 +822,7 @@
         // 编辑已有人物：协作锁优先由列表侧抢好（防闪屏）；未预持锁时兜底在此抢
         if (props.editItem?.id) {
           if (props.lockPreHeld) {
-            lockHolderText.value =
-              props.lockHint || '编辑锁：你正在编辑（约 30 秒心跳续租）'
+            lockHolderText.value = props.lockHint || '编辑锁：你正在编辑（约 30 秒心跳续租）'
           } else {
             const detail = await fetchGenealogyDetail(props.genealogyId)
             const myId = Number(useUserStore().getUserInfo.userId)
@@ -925,7 +921,7 @@
         gender: spouseGender,
         generation: form.generation,
         isAlive: 1,
-        privacyLevel: form.privacyLevel
+        privacyLevel: 1
       },
       undefined
     )

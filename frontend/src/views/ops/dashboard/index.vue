@@ -1,50 +1,21 @@
 <!-- 运营工作台 · §2.3 后台页面 01 · 模块 N1 -->
 <template>
-  <div v-loading="loading" class="ops-dashboard p-1">
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
-      <button
-        v-for="card in metricCards"
-        :key="card.label"
-        type="button"
-        class="art-card p-4 text-left tad-300 hover:border-theme"
-        @click="card.onClick?.()"
-      >
-        <p class="text-xs text-g-500 mb-1">{{ card.label }}</p>
-        <p class="text-2xl font-medium">{{ card.value }}</p>
-        <p v-if="card.hint" class="text-xs text-g-400 mt-1">{{ card.hint }}</p>
-      </button>
+  <div v-loading="loading" class="ops-dashboard">
+    <div class="flex-cb flex-wrap gap-3 mb-4 px-1">
+      <div>
+        <h2 class="text-lg font-medium">运营工作台</h2>
+        <p class="text-xs text-g-500 mt-1">平台全局数据 · 商业化 · 阶段分布 · 风险异动</p>
+      </div>
+      <ElButton :loading="loading" @click="load">
+        <ArtSvgIcon icon="ri:refresh-line" class="mr-1" />
+        刷新
+      </ElButton>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-5">
-      <div class="art-card p-5">
-        <h3 class="text-base font-medium mb-3">修谱阶段分布</h3>
-        <div class="space-y-2">
-          <div v-for="s in stageRows" :key="s.stage" class="flex-cb text-sm">
-            <span>{{ s.label }}</span>
-            <ElTag size="small" type="info">{{ s.count }}</ElTag>
-          </div>
-        </div>
-      </div>
-      <div class="art-card p-5">
-        <h3 class="text-base font-medium mb-3">风险预警</h3>
-        <ElAlert
-          class="mb-2!"
-          :type="stats?.expireSoonCount ? 'warning' : 'success'"
-          :closable="false"
-          :title="`即将过期（7天内）：${stats?.expireSoonCount ?? 0}`"
-        />
-        <ElAlert
-          :type="stats?.quotaExhaustedCount ? 'error' : 'success'"
-          :closable="false"
-          :title="`人物额度耗尽租户：${stats?.quotaExhaustedCount ?? 0}`"
-        />
-        <div class="mt-4 flex flex-wrap gap-2">
-          <ElButton type="primary" plain @click="go('/ops/users')">用户管理</ElButton>
-          <ElButton type="primary" plain @click="go('/ops/orders')">订单管理</ElButton>
-          <ElButton type="primary" plain @click="go('/ops/audit')">审计日志</ElButton>
-        </div>
-      </div>
-    </div>
+    <MetricCards :stats="stats" :on-navigate="go" />
+    <CommerceStrip :stats="stats" :on-navigate="go" />
+    <ChartsPanel :stats="stats" :loading="loading" />
+    <RiskLedger :items="stats?.risks ?? []" :on-navigate="go" />
   </div>
 </template>
 
@@ -52,6 +23,10 @@
   import { ElMessage } from 'element-plus'
   import { useRouter } from 'vue-router'
   import { fetchOpsDashboard, type OpsDashboardStats } from '@/api/ops'
+  import MetricCards from './modules/metric-cards.vue'
+  import CommerceStrip from './modules/commerce-strip.vue'
+  import ChartsPanel from './modules/charts-panel.vue'
+  import RiskLedger from './modules/risk-ledger.vue'
 
   defineOptions({ name: 'OpsDashboard' })
 
@@ -60,46 +35,6 @@
   const stats = ref<OpsDashboardStats | null>(null)
 
   const go = (path: string) => router.push(path)
-
-  const metricCards = computed(() => {
-    const s = stats.value
-    return [
-      {
-        label: '注册用户',
-        value: s?.userTotal ?? '—',
-        hint: `付费用户 ${s?.paidUserCount ?? 0}`,
-        onClick: () => go('/ops/users')
-      },
-      {
-        label: '族谱数',
-        value: s?.genealogyTotal ?? '—',
-        hint: `人物 ${s?.personTotal ?? 0}`,
-        onClick: () => go('/ops/users')
-      },
-      {
-        label: '本月订单',
-        value: s?.orderMonthCount ?? '—',
-        hint: `营收 ¥${(s?.orderMonthAmount ?? 0).toFixed(0)}`,
-        onClick: () => go('/ops/orders')
-      },
-      {
-        label: '附件占用',
-        value: `${s?.storageUsedMb ?? 0} MB`,
-        hint: '含回收站占用'
-      }
-    ]
-  })
-
-  const stageRows = computed(() => {
-    const c = stats.value?.stageCounts || {}
-    return [
-      { stage: 1, label: '项目启动', count: c[1] || 0 },
-      { stage: 2, label: '内容编排', count: c[2] || 0 },
-      { stage: 3, label: '校对', count: c[3] || 0 },
-      { stage: 4, label: '智能排版', count: c[4] || 0 },
-      { stage: 5, label: '发布归档', count: c[5] || 0 }
-    ]
-  })
 
   const load = async () => {
     loading.value = true

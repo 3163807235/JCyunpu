@@ -129,9 +129,10 @@
       let missingDates = 0
 
       rows.value = persons.map((p) => {
+        // 约定：from=子 to=父（与 setFather / PersonService 一致）
         const fatherRel = relations.find(
           (r) =>
-            r.toPersonId === p.id &&
+            r.fromPersonId === p.id &&
             ['father', 'sifu', 'jiantiao', 'jifu', 'yifu'].includes(r.relType)
         )
         const issues: string[] = []
@@ -151,7 +152,7 @@
           name: p.nameWei,
           generation: p.generation,
           fatherLabel: fatherRel
-            ? `${nameMap.get(fatherRel.fromPersonId) || '#'}（${REL_TYPE_LABELS[fatherRel.relType]}）`
+            ? `${nameMap.get(fatherRel.toPersonId) || '#'}（${REL_TYPE_LABELS[fatherRel.relType]}）`
             : p.generation <= 1
               ? '始祖/首世'
               : '缺失',

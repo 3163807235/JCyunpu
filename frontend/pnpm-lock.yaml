@@ -44,6 +44,9 @@ importers:
       element-plus:
         specifier: ^2.11.2
         version: 2.11.4(vue@3.5.22(typescript@5.6.3))
+      family-tree-chart:
+        specifier: 1.7.3
+        version: 1.7.3(vue@3.5.22(typescript@5.6.3))
       file-saver:
         specifier: ^2.0.5
         version: 2.0.5
@@ -80,9 +83,6 @@ importers:
       vue-draggable-plus:
         specifier: ^0.6.0
         version: 0.6.0(@types/sortablejs@1.15.8)
-      vue-family-tree-chart:
-        specifier: 1.3.0
-        version: 1.3.0(vue@3.5.22(typescript@5.6.3))
       vue-i18n:
         specifier: ^9.14.0
         version: 9.14.5(vue@3.5.22(typescript@5.6.3))
@@ -2096,6 +2096,12 @@ packages:
     resolution: {integrity: sha512-hMQ4CX1p1izmuLYyZqLMO/qGNw10wSv9QDCPfzXfyFrOaCSSoRfqE1Kf1s5an66J5JZC62NewG+mK49jOCtQew==}
     engines: {node: '>=4'}
 
+  family-tree-chart@1.7.3:
+    resolution: {integrity: sha512-/MeduIANdM5wSfwUBjo6mUCsWE9y5LnUBsWgnMfg/NXaoYAVMFrqzq0vaJhkowxkXcVgaSJhhmHl8i5khWvxAw==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      vue: ^3.3.0
+
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
 
@@ -3762,12 +3768,6 @@ packages:
     engines: {node: ^14.17.0 || >=16.0.0}
     peerDependencies:
       eslint: '>=6.0.0'
-
-  vue-family-tree-chart@1.3.0:
-    resolution: {integrity: sha512-anxCo8U4TR46uBkmkTqdWeVyhQXIqEdicjYKpKi1icKryzeSAtihVoU+r3ClSXc7b9iEFerVQKZYQFyyjB8cLw==}
-    engines: {node: '>=18'}
-    peerDependencies:
-      vue: ^3.3.0
 
   vue-i18n@9.14.5:
     resolution: {integrity: sha512-0jQ9Em3ymWngyiIkj0+c/k7WgaPO+TNzjKSNq9BvBQaKJECqn9cd9fL4tkDhB5G1QBskGl9YxxbDAhgbFtpe2g==}
@@ -5924,6 +5924,10 @@ snapshots:
       iconv-lite: 0.4.24
       tmp: 0.0.33
 
+  family-tree-chart@1.7.3(vue@3.5.22(typescript@5.6.3)):
+    dependencies:
+      vue: 3.5.22(typescript@5.6.3)
+
   fast-deep-equal@3.1.3: {}
 
   fast-diff@1.3.0: {}
@@ -7485,10 +7489,6 @@ snapshots:
       semver: 7.7.2
     transitivePeerDependencies:
       - supports-color
-
-  vue-family-tree-chart@1.3.0(vue@3.5.22(typescript@5.6.3)):
-    dependencies:
-      vue: 3.5.22(typescript@5.6.3)
 
   vue-i18n@9.14.5(vue@3.5.22(typescript@5.6.3)):
     dependencies:

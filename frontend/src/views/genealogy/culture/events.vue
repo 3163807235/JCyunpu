@@ -77,7 +77,7 @@
         <ElTableColumn prop="eventDate" label="日期" width="160" />
         <ElTableColumn label="类型" width="100">
           <template #default="{ row }">
-            {{ EVENT_TYPE_LABELS[row.eventType] }}
+            {{ EVENT_TYPE_LABELS[row.eventType as Api.FamilyEvent.EventType] }}
           </template>
         </ElTableColumn>
         <ElTableColumn prop="title" label="标题" min-width="160" />

@@ -58,6 +58,46 @@ mvn spring-boot:run
 
 Flyway 在应用启动时自动执行 `src/main/resources/db/migration`。
 
+## 云服务器试跑（只上传 jar）
+
+**Spring Boot 不会自动读 jar 旁的 `.env`。** 本地 IDE / `source .env` 能跑，不等于 `java -jar` 能跑。
+
+### 启动前检查清单
+
+| 项 | 要求 |
+|----|------|
+| JDK | **17+**（推荐 17/21） |
+| MySQL | 已建库 `jcyunpu`，账号密码与环境变量一致；8080 进程会连库并跑 Flyway |
+| Redis | **必须可连**（短信码 / JWT 黑名单 / 编辑锁都用 Redis） |
+| RabbitMQ | `SPRING_PROFILES_ACTIVE=local` 时已排除，可暂不装 |
+| 对象存储 | 试跑请用 `STORAGE_TYPE=local`；若照抄 `.env.example` 的 `minio` 且未起 MinIO，**启动即挂** |
+
+### 推荐命令
+
+```bash
+# 上传 jar 后
+chmod +x scripts/check-deps.sh scripts/start-cloud.example.sh
+# 先改 start-cloud.example.sh 里的 MYSQL_* / REDIS_*，再：
+export MYSQL_HOST=127.0.0.1 MYSQL_USER=... MYSQL_PASSWORD=... MYSQL_DB=jcyunpu
+export REDIS_HOST=127.0.0.1
+export SPRING_PROFILES_ACTIVE=local STORAGE_TYPE=local
+bash scripts/check-deps.sh
+java -jar jcyunpu-server-0.1.0-SNAPSHOT.jar
+# 或：bash scripts/start-cloud.example.sh
+```
+
+### 日志里常见报错对照
+
+| 日志关键词 | 原因 |
+|------------|------|
+| `Communications link failure` / `Access denied` | MySQL 地址/库名/账号密码不对，或未建库 |
+| `Unable to connect to Redis` / `Connection refused :6379` | Redis 未启动或主机填错 |
+| `MinIO 不可用` | `STORAGE_TYPE=minio` 但 MinIO 未就绪 → 改 `local` |
+| `RabbitMQ` / `Connection refused :5672` | 没用 `local` profile，却没装 RabbitMQ |
+| `UnsupportedClassVersionError` | Java 版本过低 |
+
+探活成功标志：`curl http://127.0.0.1:8080/api/meta/ping`
+
 ## 实现顺序（文档 §4）
 
 1. ~~骨架~~  

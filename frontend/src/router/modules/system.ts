@@ -1,6 +1,9 @@
 import { AppRouteRecord } from '@/types/router'
 
-/** 系统管理：运营后台改造入口，含用户管理原页 */
+/**
+ * 模板「系统管理」残留页（用户/角色/菜单 Mock）。
+ * 产品 §2.3 运营最小集走 /ops；此处仅保留给 R_SUPER，避免运营误进 Mock 用户表。
+ */
 export const systemRoutes: AppRouteRecord = {
   path: '/system',
   name: 'System',
@@ -8,7 +11,7 @@ export const systemRoutes: AppRouteRecord = {
   meta: {
     title: 'menus.system.title',
     icon: 'ri:settings-3-line',
-    roles: ['R_SUPER', 'R_ADMIN']
+    roles: ['R_SUPER']
   },
   children: [
     {
@@ -18,7 +21,7 @@ export const systemRoutes: AppRouteRecord = {
       meta: {
         title: 'menus.system.user',
         keepAlive: true,
-        roles: ['R_SUPER', 'R_ADMIN']
+        roles: ['R_SUPER']
       }
     },
     {

@@ -74,11 +74,17 @@ axiosInstance.interceptors.request.use(
     const isBinary =
       typeof Blob !== 'undefined' &&
       (request.data instanceof Blob || request.data instanceof ArrayBuffer)
+    // AxiosHeaders 下 ['Content-Type'] 可能读不到；对象体统一 JSON 序列化，避免 PUT body 变空
+    const contentType =
+      request.headers.get?.('Content-Type') ||
+      (request.headers as Record<string, string>)['Content-Type'] ||
+      (request.headers as Record<string, string>)['content-type']
     if (
       request.data &&
       !(request.data instanceof FormData) &&
       !isBinary &&
-      !request.headers['Content-Type']
+      typeof request.data !== 'string' &&
+      !contentType
     ) {
       request.headers.set('Content-Type', 'application/json')
       request.data = JSON.stringify(request.data)
@@ -92,16 +98,35 @@ axiosInstance.interceptors.request.use(
   }
 )
 
+/** 公开接口：401 不触发全局登出（寻根 / 族内分享 / 邀请预览等） */
+function isPublicApiUrl(url?: string): boolean {
+  if (!url) return false
+  const path = url.split('?')[0]
+  return (
+    path.includes('/api/public/') ||
+    path.includes('/api/s/') ||
+    path.includes('/api/share/') ||
+    path.includes('/api/genealogy/invite-codes/preview')
+  )
+}
+
 /** 响应拦截器 */
 axiosInstance.interceptors.response.use(
   (response: AxiosResponse<BaseResponse>) => {
     const { code, msg } = response.data
     if (code === ApiStatus.success) return response
-    if (code === ApiStatus.unauthorized) handleUnauthorizedError(msg)
+    if (code === ApiStatus.unauthorized && !isPublicApiUrl(response.config?.url)) {
+      handleUnauthorizedError(msg)
+    }
     throw createHttpError(msg || $t('httpMsg.requestFailed'), code)
   },
   (error) => {
-    if (error.response?.status === ApiStatus.unauthorized) handleUnauthorizedError()
+    if (
+      error.response?.status === ApiStatus.unauthorized &&
+      !isPublicApiUrl(error.config?.url)
+    ) {
+      handleUnauthorizedError()
+    }
     return Promise.reject(handleError(error))
   }
 )

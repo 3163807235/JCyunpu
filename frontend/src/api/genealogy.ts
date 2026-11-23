@@ -93,7 +93,7 @@ export function fetchUpdateGenealogyStage(id: number, stage: Api.Genealogy.Stage
   }
   return request.put<Api.Genealogy.Item>({
     url: `/api/genealogy/${id}/stage`,
-    params: { stage }
+    data: { stage }
   })
 }
 
@@ -122,7 +122,7 @@ export function fetchSaveGenealogyProject(id: number, data: Api.Genealogy.Projec
   }
   return request.put<Api.Genealogy.ProjectInfo>({
     url: `/api/genealogy/${id}/project`,
-    params: data
+    data
   })
 }
 

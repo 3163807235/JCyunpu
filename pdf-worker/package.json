@@ -1,0 +1,16 @@
+{
+  "name": "jcyunpu-pdf-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Playwright 成册 SVG → 完整多页 PDF（家传云谱沙箱）",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "dev": "node --watch src/server.mjs",
+    "install:browser": "playwright install chromium"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "playwright": "^1.49.1"
+  }
+}

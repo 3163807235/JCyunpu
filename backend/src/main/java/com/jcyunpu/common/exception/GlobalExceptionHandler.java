@@ -35,6 +35,8 @@ public class GlobalExceptionHandler {
   @ResponseStatus(HttpStatus.OK)
   public ApiResponse<Void> handleOther(Exception e) {
     log.error("unhandled", e);
-    return ApiResponse.fail(500, "服务器内部错误");
+    // 带异常类型便于联调；生产也可在日志中对照
+    String hint = e.getClass().getSimpleName();
+    return ApiResponse.fail(500, "服务器内部错误（" + hint + "）");
   }
 }

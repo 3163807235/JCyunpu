@@ -1,5 +1,5 @@
 -- 家传云谱 MVP 基线表 · 依据 docs/backend 数据库设计大纲 v0.1.1 + 产品 §1.7 + 成员专题 §4
--- 字符集/排序：utf8mb4 / utf8mb4_0900_ai_ci；时间：datetime(3) Asia/Shanghai
+-- 字符集/排序：utf8mb4 / utf8mb4_general_ci；时间：datetime(3) Asia/Shanghai
 -- renewal_item 延后；edit_lock 不落库（Redis）
 
 CREATE TABLE tenant (
@@ -14,7 +14,7 @@ CREATE TABLE tenant (
   updated_at      DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   KEY idx_tenant_status (status),
   KEY idx_tenant_register_source (register_source)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='租户';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='租户';
 
 CREATE TABLE `user` (
   id              BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -33,7 +33,7 @@ CREATE TABLE `user` (
   UNIQUE KEY uk_user_phone (phone),
   KEY idx_user_tenant (tenant_id),
   KEY idx_user_primary (is_primary)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='用户';
 
 CREATE TABLE subscription (
   id                       BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -59,7 +59,7 @@ CREATE TABLE subscription (
   updated_at               DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   KEY idx_sub_tenant_status (tenant_id, status),
   KEY idx_sub_expire (expire_date)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='订阅';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='订阅';
 
 CREATE TABLE `order` (
   id                BIGINT         NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -85,7 +85,7 @@ CREATE TABLE `order` (
   UNIQUE KEY uk_order_no (order_no),
   KEY idx_order_tenant_status_time (tenant_id, payment_status, created_at),
   KEY idx_order_subscription (subscription_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='订单';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='订单';
 
 CREATE TABLE quota_transaction (
   id               BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -104,7 +104,7 @@ CREATE TABLE quota_transaction (
   KEY idx_quota_tenant_type_time (tenant_id, quota_type, created_at),
   KEY idx_quota_genealogy (genealogy_id),
   KEY idx_quota_change_type (change_type)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='额度流水';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='额度流水';
 
 CREATE TABLE genealogy (
   id                 BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -127,7 +127,7 @@ CREATE TABLE genealogy (
   UNIQUE KEY uk_genealogy_tenant_no (tenant_id, genealogy_no),
   KEY idx_genealogy_tenant_status (tenant_id, status),
   KEY idx_genealogy_owner (owner_user_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='族谱';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='族谱';
 
 CREATE TABLE collaborator (
   id            BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -148,7 +148,7 @@ CREATE TABLE collaborator (
   KEY idx_collab_user (user_id),
   KEY idx_collab_token (invite_token),
   KEY idx_collab_role (genealogy_id, role)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='协作成员L2';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='协作成员L2';
 
 CREATE TABLE genealogy_member (
   id               BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -165,7 +165,7 @@ CREATE TABLE genealogy_member (
   UNIQUE KEY uk_member_genealogy_user (genealogy_id, user_id),
   KEY idx_member_user_status (user_id, status),
   KEY idx_member_genealogy_status (genealogy_id, status)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='族谱成员L1';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='族谱成员L1';
 
 CREATE TABLE genealogy_invite_code (
   id           BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -180,7 +180,7 @@ CREATE TABLE genealogy_invite_code (
   revoked_at   DATETIME(3)  NULL,
   UNIQUE KEY uk_invite_code (code),
   KEY idx_invite_genealogy_status (genealogy_id, status)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='成员邀请码';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='成员邀请码';
 
 CREATE TABLE person (
   id                        BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -215,7 +215,7 @@ CREATE TABLE person (
   KEY idx_person_generation (genealogy_id, generation),
   KEY idx_person_changed (genealogy_id, is_changed_since_archive),
   KEY idx_person_name (name_wei, genealogy_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='人物·族谱级活数据';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='人物·族谱级活数据';
 
 CREATE TABLE relationship (
   id             BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -233,7 +233,7 @@ CREATE TABLE relationship (
   KEY idx_rel_from (genealogy_id, from_person_id),
   KEY idx_rel_to (genealogy_id, to_person_id),
   KEY idx_rel_deleted (is_deleted)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='亲属关系·族谱级活数据';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='亲属关系·族谱级活数据';
 
 CREATE TABLE project (
   id               BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -257,7 +257,7 @@ CREATE TABLE project (
   updated_at       DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   KEY idx_project_genealogy (genealogy_id),
   KEY idx_project_stage (genealogy_id, current_stage)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='修谱项目';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='修谱项目';
 
 CREATE TABLE chapter (
   id             BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -277,7 +277,7 @@ CREATE TABLE chapter (
   is_deleted     TINYINT      NOT NULL DEFAULT 0,
   KEY idx_chapter_type_sort (genealogy_id, chapter_type, sort_order),
   KEY idx_chapter_project (project_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='谱书章节';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='谱书章节';
 
 CREATE TABLE family_event (
   id           BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -292,7 +292,7 @@ CREATE TABLE family_event (
   updated_at   DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   is_deleted   TINYINT      NOT NULL DEFAULT 0,
   KEY idx_family_event_genealogy (genealogy_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='家族大事记';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='家族大事记';
 
 CREATE TABLE family_rule (
   id           BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -306,7 +306,7 @@ CREATE TABLE family_rule (
   updated_at   DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   is_deleted   TINYINT      NOT NULL DEFAULT 0,
   KEY idx_family_rule_genealogy (genealogy_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='家规家训';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='家规家训';
 
 CREATE TABLE version_snapshot (
   id                  BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -326,7 +326,7 @@ CREATE TABLE version_snapshot (
   archived_at         DATETIME(3)  NULL,
   KEY idx_snapshot_genealogy (genealogy_id),
   KEY idx_snapshot_project (project_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='版本快照';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='版本快照';
 
 CREATE TABLE attachment (
   id              BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -350,7 +350,7 @@ CREATE TABLE attachment (
   KEY idx_att_project (project_id),
   KEY idx_att_person (bind_person_id),
   KEY idx_att_deleted (is_deleted)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='附件元数据';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='附件元数据';
 
 CREATE TABLE share_link (
   id           BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -362,7 +362,7 @@ CREATE TABLE share_link (
   created_at   DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   UNIQUE KEY uk_share_token (token),
   KEY idx_share_genealogy (genealogy_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='只读分享链';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='只读分享链';
 
 CREATE TABLE operation_log (
   id               BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -383,7 +383,7 @@ CREATE TABLE operation_log (
   KEY idx_oplog_operator_time (operator_user_id, created_at),
   KEY idx_oplog_admin_time (admin_user_id, created_at),
   KEY idx_oplog_target (target_type, target_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='操作日志只增';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='操作日志只增';
 
 CREATE TABLE async_task (
   id           BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -398,4 +398,4 @@ CREATE TABLE async_task (
   updated_at   DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   KEY idx_task_status (status, created_at),
   KEY idx_task_genealogy (genealogy_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='异步任务';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='异步任务';

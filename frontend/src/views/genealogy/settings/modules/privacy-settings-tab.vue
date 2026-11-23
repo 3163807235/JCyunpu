@@ -4,9 +4,18 @@
     <div class="flex items-center gap-1 mb-3 text-sm text-g-600">
       <span>隐私与脱敏</span>
       <PageTipIcon
-        content="仅拥有者可修改隐私模式与在世脱敏。公开浏览者始终按最严格脱敏；拥有者本人查看不受脱敏限制。"
+        content="仅拥有者可修改族谱隐私模式与在世脱敏。公开浏览者始终按最严格脱敏；拥有者本人查看不受脱敏限制。"
       />
     </div>
+
+    <ElAlert
+      class="mb-4!"
+      type="info"
+      :closable="false"
+      show-icon
+      title="MVP：只按族谱隐私控制对外可见"
+      description="能否被外人打开/出现在寻根，只看本页「族谱隐私模式」。人物不再单独设置公开/族内/私密；在世信息仍按下方脱敏规则处理。"
+    />
 
     <ElForm label-position="top">
       <ElFormItem label="族谱隐私模式">
@@ -25,7 +34,7 @@
           </ElRadio>
           <ElRadio :value="3">
             <span class="font-medium">全网公开</span>
-            <span class="ml-2 text-xs text-g-500">无需登录可浏览公开内容（在世仍脱敏）</span>
+            <span class="ml-2 text-xs text-g-500">无需登录可浏览；可出现在官网寻根</span>
           </ElRadio>
         </ElRadioGroup>
       </ElFormItem>
@@ -189,7 +198,9 @@
         livingDesensitize: form.livingDesensitize
       })
       await genealogyStore.refreshFromServer(item.id)
-      ElMessage.success('隐私设置已保存')
+      ElMessage.success(
+        form.privacy === 3 ? '已保存为全网公开，可在官网寻根中被检索浏览' : '隐私设置已保存'
+      )
     } catch (e: any) {
       ElMessage.error(e?.message || '保存失败')
     } finally {

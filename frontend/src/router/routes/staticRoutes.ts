@@ -18,6 +18,10 @@ export const staticRoutes: AppRouteRecordRaw[] = [
     meta: { title: '家传云谱', isHideTab: true }
   },
   {
+    path: '/home-revamp',
+    redirect: '/'
+  },
+  {
     path: '/features',
     name: 'LandingFeatures',
     component: () => import('@views/landing/features/index.vue'),
@@ -85,6 +89,18 @@ export const staticRoutes: AppRouteRecordRaw[] = [
     name: 'SharePublic',
     component: () => import('@views/share/index.vue'),
     meta: { title: '族内只读浏览', isHideTab: true }
+  },
+  {
+    path: '/explore',
+    name: 'Explore',
+    component: () => import('@views/explore/index.vue'),
+    meta: { title: '寻根 · 公开族谱', isHideTab: true }
+  },
+  {
+    path: '/explore/:id',
+    name: 'ExploreDetail',
+    component: () => import('@views/explore/detail.vue'),
+    meta: { title: '公开族谱', isHideTab: true }
   },
   {
     path: '/:pathMatch(.*)*',

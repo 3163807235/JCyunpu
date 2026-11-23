@@ -14,11 +14,11 @@ import com.jcyunpu.quota.service.QuotaService;
 import com.jcyunpu.storage.LocalObjectStorage;
 import com.jcyunpu.storage.ObjectStorage;
 import com.jcyunpu.subscription.entity.Subscription;
+import com.jcyunpu.task.dto.PdfCreateRequest;
 import com.jcyunpu.task.dto.TaskItemResponse;
 import com.jcyunpu.task.entity.AsyncTask;
 import com.jcyunpu.task.mapper.AsyncTaskMapper;
 import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -31,7 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 /**
- * PDF 导出任务 · OpenAPI §9；沙箱同步落盘占位 PDF（非真实排版引擎）
+ * PDF 导出任务 · OpenAPI §9 产品 §1.12
+ * 前端提交成册 SVG 页 → Playwright pdf-worker 合成完整多页 PDF
  */
 @Service
 @RequiredArgsConstructor
@@ -44,9 +45,10 @@ public class PdfExportService {
   private final QuotaService quotaService;
   private final ObjectStorage objectStorage;
   private final ObjectProvider<LocalObjectStorage> localStorage;
+  private final PdfWorkerClient pdfWorkerClient;
 
   @Transactional
-  public TaskItemResponse createPdf(Long genealogyId, Long projectId) {
+  public TaskItemResponse createPdf(Long genealogyId, Long projectId, PdfCreateRequest body) {
     Long userId = requireUserId();
     Genealogy g = accessService.requireOwned(genealogyId, userId);
     Project p = requireProject(genealogyId, projectId);
@@ -69,6 +71,17 @@ public class PdfExportService {
       throw new BizException(26012, "存在未审核或待整改人物，禁止导出");
     }
 
+    List<String> pages = body == null ? null : body.getSvgPages();
+    if (pages == null || pages.isEmpty()) {
+      throw new BizException(26020, "缺少成册页数据，请从智能排版刷新预览后再导出");
+    }
+    if (pages.size() > 800) {
+      throw new BizException(26021, "成册页数过多，请分卷导出");
+    }
+    if (!pdfWorkerClient.isConfigured()) {
+      throw new BizException(26018, "未配置 PDF Worker，请设置 PDF_WORKER_URL 并启动 pdf-worker");
+    }
+
     LocalDateTime now = LocalDateTime.now();
     AsyncTask task = new AsyncTask();
     task.setTaskType("pdf");
@@ -82,14 +95,13 @@ public class PdfExportService {
 
     String objectKey = "pdf/g/" + genealogyId + "/task-" + task.getId() + ".pdf";
     try {
-      long persons =
-          personMapper.selectCount(
-              new LambdaQueryWrapper<Person>()
-                  .eq(Person::getGenealogyId, genealogyId)
-                  .eq(Person::getIsDeleted, 0));
-      String title = StringUtils.hasText(g.getName()) ? g.getName() : "家传云谱";
-      String mark = printOk ? "" : " [试用水印预览]";
-      byte[] pdf = buildPlaceholderPdf(title + mark + " · 人物" + persons + "人 · task#" + task.getId());
+      String watermark = printOk ? null : "家传云谱试用版";
+      byte[] pdf =
+          pdfWorkerClient.render(
+              pages,
+              watermark,
+              body.getPageWidthPx(),
+              body.getPageHeightPx());
       objectStorage.putObject(
           objectKey, new ByteArrayInputStream(pdf), pdf.length, "application/pdf");
       task.setStatus(2);
@@ -204,42 +216,6 @@ public class PdfExportService {
         .createdAt(DateTimes.format(t.getCreatedAt()))
         .finishedAt(finishedAt)
         .build();
-  }
-
-  /** 最小合法 PDF，沙箱占位；正文为可见 ASCII */
-  static byte[] buildPlaceholderPdf(String line) {
-    String safe = line == null ? "JCyunpu" : line.replaceAll("[\\\\()]", " ");
-    if (safe.length() > 120) {
-      safe = safe.substring(0, 120);
-    }
-    String stream = "BT /F1 12 Tf 50 750 Td (" + safe + ") Tj ET\n";
-    StringBuilder sb = new StringBuilder("%PDF-1.4\n");
-    String[] parts = {
-      "1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n",
-      "2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj\n",
-      "3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources<< /Font<< /F1 5 0 R >> >> >>endobj\n",
-      "4 0 obj<< /Length "
-          + stream.getBytes(StandardCharsets.US_ASCII).length
-          + " >>stream\n"
-          + stream
-          + "endstream\nendobj\n",
-      "5 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj\n"
-    };
-    int[] off = new int[6];
-    for (int i = 0; i < parts.length; i++) {
-      off[i + 1] = sb.length();
-      sb.append(parts[i]);
-    }
-    int xref = sb.length();
-    sb.append("xref\n0 6\n");
-    sb.append("0000000000 65535 f \n");
-    for (int i = 1; i <= 5; i++) {
-      sb.append(String.format("%010d 00000 n \n", off[i]));
-    }
-    sb.append("trailer<< /Size 6 /Root 1 0 R >>\nstartxref\n")
-        .append(xref)
-        .append("\n%%EOF\n");
-    return sb.toString().getBytes(StandardCharsets.US_ASCII);
   }
 
   private Long requireUserId() {

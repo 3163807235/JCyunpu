@@ -23,7 +23,9 @@
         <ElTableColumn prop="sortOrder" label="序" width="60" />
         <ElTableColumn label="分类" width="100">
           <template #default="{ row }">
-            <ElTag size="small" type="info">{{ RULE_CATEGORY_LABELS[row.category] }}</ElTag>
+            <ElTag size="small" type="info">{{
+              RULE_CATEGORY_LABELS[row.category as Api.FamilyRule.Category]
+            }}</ElTag>
           </template>
         </ElTableColumn>
         <ElTableColumn prop="title" label="标题" min-width="140" />

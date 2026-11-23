@@ -11,6 +11,7 @@ import {
 } from './subscription'
 import { readRelationsSync } from './relationship'
 import { filterPersonsByLineageScope } from '@/utils/genealogy/person-lineage'
+import { getPersonDeleteBlockReason } from '@/utils/genealogy/person-delete'
 
 const STORAGE_KEY = 'jcyunpu_mock_persons'
 const GEN_KEY = 'jcyunpu_mock_generation'
@@ -243,7 +244,7 @@ export async function mockCreatePerson(
     nativePlace: params.nativePlace || '',
     burialPlace: params.burialPlace || '',
     biography: params.biography || '',
-    privacyLevel: params.privacyLevel ?? 2,
+    privacyLevel: params.privacyLevel ?? 1,
     reviewStatus: params.zibeiDoubt ? 2 : 0,
     reviewNote: params.zibeiDoubt ? '字辈与派语不匹配，存疑' : '',
     zibeiDoubt: !!params.zibeiDoubt,
@@ -295,6 +296,8 @@ export async function mockSoftDeletePerson(id: number): Promise<void> {
   const idx = list.findIndex((p) => p.id === id && !isTrash(p))
   if (idx < 0) throw new Error('人物不存在')
   const genealogyId = list[idx].genealogyId
+  const reason = getPersonDeleteBlockReason(id, readRelationsSync(genealogyId))
+  if (reason) throw new Error(reason)
   list[idx] = { ...list[idx], deletedAt: nowIso(), updatedAt: nowIso() }
   writeAll(list)
   syncGenealogyPersonCount(genealogyId)

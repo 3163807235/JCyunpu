@@ -212,10 +212,54 @@ public class PersonService {
     Long userId = requireUserId();
     accessService.requireActiveWritable(genealogyId, userId);
     Person p = requirePerson(genealogyId, personId, false);
+    assertNoActiveRelations(genealogyId, personId);
     LocalDateTime now = LocalDateTime.now();
     if (personMapper.softDeleteById(p.getId(), now, userId, now) != 1) {
       throw new BizException(23007, "删除人物失败，请重试");
     }
+  }
+
+  /**
+   * 删除门禁 · 产品 §3.4：有子女、配偶或其他亲属关联时禁止进回收站。
+   * 须先解除全部关联，节点孤立后方可删除。
+   */
+  private void assertNoActiveRelations(Long genealogyId, Long personId) {
+    List<Relationship> linked =
+        relationshipMapper.selectList(
+            new LambdaQueryWrapper<Relationship>()
+                .eq(Relationship::getGenealogyId, genealogyId)
+                .eq(Relationship::getIsDeleted, 0)
+                .and(
+                    w ->
+                        w.eq(Relationship::getFromPersonId, personId)
+                            .or()
+                            .eq(Relationship::getToPersonId, personId)));
+    if (linked.isEmpty()) {
+      return;
+    }
+    boolean hasChildren =
+        linked.stream()
+            .anyMatch(
+                r ->
+                    personId.equals(r.getToPersonId())
+                        && r.getRelType() != null
+                        && PARENT_RELS.contains(r.getRelType()));
+    boolean hasSpouse =
+        linked.stream()
+            .anyMatch(
+                r ->
+                    r.getRelType() != null
+                        && ("spouse".equals(r.getRelType()) || "zhuixu".equals(r.getRelType())));
+    if (hasChildren && hasSpouse) {
+      throw new BizException(23008, "该人物尚有子女与配偶信息，请先解除全部关联后再删除");
+    }
+    if (hasChildren) {
+      throw new BizException(23008, "该人物尚有子女节点，无法删除；请先处理子节点");
+    }
+    if (hasSpouse) {
+      throw new BizException(23008, "该人物尚有配偶辅助信息，无法删除；请先解除配偶关联");
+    }
+    throw new BizException(23008, "该人物仍有亲属关联，请先解除全部关联后再删除");
   }
 
   @Transactional

@@ -152,7 +152,7 @@
       prop: 'ops',
       label: '操作',
       width: 120,
-      fixed: 'right',
+      fixed: 'right' as const,
       formatter: (r: OpsUserItem) =>
         h(
           ElButton,

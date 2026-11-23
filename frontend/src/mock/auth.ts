@@ -115,12 +115,12 @@ export function isShareMockEnabled(): boolean {
   return isMockEnabled()
 }
 
-/** 运营后台 · OpenAPI §13 */
+/**
+ * 运营后台 · OpenAPI §13。
+ * 已联调真库：默认关闭；仅当显式 `VITE_USE_OPS_MOCK=true` 才走本地 Mock。
+ */
 export function isOpsMockEnabled(): boolean {
-  const v = import.meta.env.VITE_USE_OPS_MOCK
-  if (v === 'false') return false
-  if (v === 'true') return true
-  return isMockEnabled()
+  return import.meta.env.VITE_USE_OPS_MOCK === 'true'
 }
 
 export async function mockSendSmsCode(phone: string): Promise<void> {
