@@ -16,7 +16,16 @@
 
   onMounted(() => {
     const tab = route.query.tab as string | undefined
-    mittBus.emit('openSubscription', tab)
+    const orderNo = route.query.orderNo as string | undefined
+    if (orderNo) {
+      try {
+        sessionStorage.setItem('pay_return_order', orderNo)
+      } catch {
+        /* ignore */
+      }
+    }
+    // 支付回跳带 orderNo 时默认打开「我的订单」
+    mittBus.emit('openSubscription', tab || (orderNo ? 'orders' : undefined))
     router.replace('/console')
   })
 </script>

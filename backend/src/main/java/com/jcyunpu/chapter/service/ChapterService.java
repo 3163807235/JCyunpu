@@ -130,10 +130,11 @@ public class ChapterService {
   public void softDelete(Long genealogyId, Long chapterId) {
     Long userId = requireUserId();
     accessService.requireActiveWritable(genealogyId, userId);
-    Chapter c = requireChapter(genealogyId, chapterId);
-    c.setIsDeleted(1);
-    c.setUpdatedAt(LocalDateTime.now());
-    chapterMapper.updateById(c);
+    requireChapter(genealogyId, chapterId);
+    int rows = chapterMapper.markDeleted(chapterId, genealogyId, LocalDateTime.now());
+    if (rows == 0) {
+      throw new BizException(25000, "章节不存在");
+    }
   }
 
   @Transactional

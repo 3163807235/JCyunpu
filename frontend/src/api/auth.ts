@@ -71,3 +71,26 @@ export function fetchGetUserInfo() {
     url: '/api/user/info'
   })
 }
+
+/** 保存个人中心基本设置 */
+export function fetchUpdateUserProfile(params: Api.Auth.ProfileParams) {
+  if (isAuthMockEnabled()) {
+    return Promise.resolve<Api.Auth.UserInfo>({
+      buttons: [],
+      roles: [],
+      userId: 0,
+      userName: params.nickName,
+      email: params.email || '',
+      nickName: params.nickName,
+      realName: params.realName,
+      sex: params.sex,
+      address: params.address || '',
+      des: params.des || ''
+    })
+  }
+  return request.put<Api.Auth.UserInfo>({
+    url: '/api/user/profile',
+    params,
+    showErrorMessage: false
+  })
+}

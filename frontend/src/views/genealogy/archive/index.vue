@@ -33,11 +33,9 @@
               content="成册预览与生成在「智能排版」；此处提供已生成印刷 PDF 的下载与打印，供颁谱典藏使用。"
             />
           </div>
-          <p class="text-xs text-g-500 mb-3">
-            若尚无文件，请先到智能排版锁定版式并生成印刷版 PDF。
-            <ElButton link type="primary" @click="goLayout">前往智能排版</ElButton>
-          </p>
-          <ElEmpty v-if="!donePdfJobs.length" description="暂无已完成的定稿 PDF" />
+          <ElEmpty v-if="!donePdfJobs.length" description="暂无已完成的定稿 PDF">
+            <ElButton type="primary" @click="goLayout">前往智能排版</ElButton>
+          </ElEmpty>
           <ElTable v-else :data="donePdfJobs" stripe>
             <ElTableColumn prop="id" label="任务ID" width="120" />
             <ElTableColumn prop="createdAt" label="生成时间" width="170" />

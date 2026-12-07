@@ -1,175 +1,159 @@
-<!-- 登录页面：验证码 / 密码 / 第三方 三 Tab -->
+<!-- 登录页面：全屏背景 + 右侧悬浮登录框（验证码 / 密码 / 第三方） -->
 <template>
-  <div class="flex w-full h-screen">
-    <LoginLeftView />
+  <div class="login-page">
+    <LoginLeftView full-bleed />
 
-    <div class="relative flex-1">
-      <AuthTopBar />
+    <AuthTopBar />
 
-      <div class="auth-right-wrap">
-        <div class="form">
-          <h3 class="title">{{ $t('login.title') }}</h3>
-          <p class="sub-title">{{ $t('login.subTitle') }}</p>
+    <div class="auth-right-wrap">
+      <div class="form">
+        <h3 class="title">{{ $t('login.title') }}</h3>
+        <p class="sub-title">{{ $t('login.subTitle') }}</p>
 
-          <ElTabs v-model="loginTab" class="mt-5 login-tabs">
-            <ElTabPane :label="$t('login.tabs.sms')" name="sms" />
-            <ElTabPane :label="$t('login.tabs.password')" name="password" />
-            <ElTabPane :label="$t('login.tabs.social')" name="social" />
-          </ElTabs>
+        <ElTabs v-model="loginTab" class="mt-5 login-tabs">
+          <ElTabPane :label="$t('login.tabs.sms')" name="sms" />
+          <ElTabPane :label="$t('login.tabs.password')" name="password" />
+          <ElTabPane :label="$t('login.tabs.social')" name="social" />
+        </ElTabs>
 
-          <ElForm
-            v-if="loginTab !== 'social'"
-            ref="formRef"
-            :model="formData"
-            :rules="rules"
-            :key="`${formKey}-${loginTab}`"
-            label-position="top"
-            @keyup.enter="handleSubmit"
-          >
-            <template v-if="loginTab === 'sms'">
-              <ElFormItem prop="phone">
-                <template #label>
-                  <span class="form-field-title">{{ $t('login.field.phone') }}</span>
-                </template>
+        <ElForm
+          v-if="loginTab !== 'social'"
+          ref="formRef"
+          :model="formData"
+          :rules="rules"
+          :key="`${formKey}-${loginTab}`"
+          label-position="top"
+          @keyup.enter="handleSubmit"
+        >
+          <template v-if="loginTab === 'sms'">
+            <ElFormItem prop="phone">
+              <ElInput
+                class="custom-height"
+                :placeholder="$t('login.placeholder.phone')"
+                v-model.trim="formData.phone"
+                maxlength="11"
+              />
+            </ElFormItem>
+            <ElFormItem prop="smsCode">
+              <div class="flex gap-2 w-full">
                 <ElInput
-                  class="custom-height"
-                  :placeholder="$t('login.placeholder.phone')"
-                  v-model.trim="formData.phone"
-                  maxlength="11"
+                  class="custom-height flex-1"
+                  :placeholder="$t('login.placeholder.smsCode')"
+                  v-model.trim="formData.smsCode"
+                  maxlength="6"
                 />
-              </ElFormItem>
-              <ElFormItem prop="smsCode">
-                <template #label>
-                  <span class="form-field-title">{{ $t('login.field.smsCode') }}</span>
-                </template>
-                <div class="flex gap-2 w-full">
-                  <ElInput
-                    class="custom-height flex-1"
-                    :placeholder="$t('login.placeholder.smsCode')"
-                    v-model.trim="formData.smsCode"
-                    maxlength="6"
-                  />
-                  <ElButton
-                    class="!h-10 shrink-0"
-                    :disabled="countdown > 0 || smsSending"
-                    :loading="smsSending"
-                    @click="sendCode"
-                  >
-                    {{
-                      countdown > 0
-                        ? $t('login.resendCode', { n: countdown })
-                        : $t('login.sendCode')
-                    }}
-                  </ElButton>
-                </div>
-                <p v-if="isMock || showDevSmsHint" class="mt-1 text-xs text-g-400">
-                  {{ $t('login.mockCodeHint') }}
-                </p>
-              </ElFormItem>
-            </template>
-
-            <template v-else>
-              <ElFormItem prop="username">
-                <template #label>
-                  <span class="form-field-title">{{ $t('login.field.username') }}</span>
-                </template>
-                <ElInput
-                  class="custom-height"
-                  :placeholder="$t('login.placeholder.username')"
-                  v-model.trim="formData.username"
-                />
-              </ElFormItem>
-              <ElFormItem prop="password">
-                <template #label>
-                  <span class="form-field-title">{{ $t('login.field.password') }}</span>
-                </template>
-                <ElInput
-                  class="custom-height"
-                  :placeholder="$t('login.placeholder.password')"
-                  v-model.trim="formData.password"
-                  type="password"
-                  autocomplete="off"
-                  show-password
-                />
-              </ElFormItem>
-            </template>
-
-            <div class="relative pb-5 mt-6">
-              <div
-                class="relative z-[2] overflow-hidden select-none rounded-lg border border-transparent tad-300"
-                :class="{ '!border-[#FF4E4F]': !isPassing && isClickPass }"
-              >
-                <ArtDragVerify
-                  ref="dragVerify"
-                  v-model:value="isPassing"
-                  :text="$t('login.sliderText')"
-                  textColor="var(--art-gray-700)"
-                  :successText="$t('login.sliderSuccessText')"
-                  progressBarBg="var(--main-color)"
-                  :background="isDark ? '#26272F' : '#F1F1F4'"
-                  handlerBg="var(--default-box-color)"
-                />
+                <ElButton
+                  class="!h-10 shrink-0"
+                  :disabled="countdown > 0 || smsSending"
+                  :loading="smsSending"
+                  @click="sendCode"
+                >
+                  {{
+                    countdown > 0 ? $t('login.resendCode', { n: countdown }) : $t('login.sendCode')
+                  }}
+                </ElButton>
               </div>
-              <p
-                class="absolute top-0 z-[1] px-px mt-2 text-xs text-[#f56c6c] tad-300"
-                :class="{ 'translate-y-10': !isPassing && isClickPass }"
-              >
-                {{ $t('login.placeholder.slider') }}
+              <p v-if="isMock || showDevSmsHint" class="mt-1 text-xs text-g-400">
+                {{ $t('login.mockCodeHint') }}
               </p>
-            </div>
+            </ElFormItem>
+          </template>
 
-            <div class="flex-cb mt-2 text-sm">
-              <ElCheckbox v-if="loginTab === 'password'" v-model="formData.rememberPassword">
-                {{ $t('login.rememberPwd') }}
-              </ElCheckbox>
-              <span v-else />
-              <RouterLink class="text-theme" :to="{ name: 'ForgetPassword' }">
-                {{ $t('login.forgetPwd') }}
-              </RouterLink>
-            </div>
+          <template v-else>
+            <ElFormItem prop="username">
+              <ElInput
+                class="custom-height"
+                :placeholder="$t('login.placeholder.username')"
+                v-model.trim="formData.username"
+              />
+            </ElFormItem>
+            <ElFormItem prop="password">
+              <ElInput
+                class="custom-height"
+                :placeholder="$t('login.placeholder.password')"
+                v-model.trim="formData.password"
+                type="password"
+                autocomplete="off"
+                show-password
+              />
+            </ElFormItem>
+          </template>
 
-            <div class="mt-7.5">
-              <ElButton
-                class="w-full custom-height"
-                type="primary"
-                @click="handleSubmit"
-                :loading="loading"
-                v-ripple
-              >
-                {{ $t('login.btnText') }}
-              </ElButton>
+          <div class="relative pb-5 mt-6">
+            <div
+              class="relative z-[2] overflow-hidden select-none rounded-lg border border-transparent tad-300"
+              :class="{ '!border-[#FF4E4F]': !isPassing && isClickPass }"
+            >
+              <ArtDragVerify
+                ref="dragVerify"
+                v-model:value="isPassing"
+                :text="$t('login.sliderText')"
+                textColor="var(--art-gray-700)"
+                :successText="$t('login.sliderSuccessText')"
+                progressBarBg="var(--main-color)"
+                :background="isDark ? '#26272F' : '#F1F1F4'"
+                handlerBg="var(--default-box-color)"
+              />
             </div>
+            <p
+              class="absolute top-0 z-[1] px-px mt-2 text-xs text-[#f56c6c] tad-300"
+              :class="{ 'translate-y-10': !isPassing && isClickPass }"
+            >
+              {{ $t('login.placeholder.slider') }}
+            </p>
+          </div>
 
-            <div class="mt-5 text-sm text-gray-600">
-              <span>{{ $t('login.noAccount') }}</span>
-              <RouterLink class="text-theme" :to="{ name: 'Register' }">
-                {{ $t('login.register') }}
-              </RouterLink>
-            </div>
-          </ElForm>
+          <div class="flex-cb mt-2 text-sm">
+            <ElCheckbox v-if="loginTab === 'password'" v-model="formData.rememberPassword">
+              {{ $t('login.rememberPwd') }}
+            </ElCheckbox>
+            <span v-else />
+            <RouterLink class="text-theme" :to="{ name: 'ForgetPassword' }">
+              {{ $t('login.forgetPwd') }}
+            </RouterLink>
+          </div>
 
-          <div v-else class="social-login-panel">
-            <p class="social-login-panel__hint">{{ $t('login.social.hint') }}</p>
-            <div class="social-login-methods">
-              <button
-                v-for="item in socialMethods"
-                :key="item.key"
-                type="button"
-                class="social-login-btn"
-                @click="handleSocialLogin(item.key)"
-              >
-                <span class="social-login-icon" :class="`is-${item.key}`">
-                  <ArtSvgIcon :icon="item.icon" class="text-xl" />
-                </span>
-                <span>{{ item.label }}</span>
-              </button>
-            </div>
-            <div class="mt-5 text-sm text-gray-600">
-              <span>{{ $t('login.noAccount') }}</span>
-              <RouterLink class="text-theme" :to="{ name: 'Register' }">
-                {{ $t('login.register') }}
-              </RouterLink>
-            </div>
+          <div class="mt-7.5">
+            <ElButton
+              class="w-full custom-height"
+              type="primary"
+              @click="handleSubmit"
+              :loading="loading"
+              v-ripple
+            >
+              {{ $t('login.btnText') }}
+            </ElButton>
+          </div>
+
+          <div class="mt-5 text-sm text-gray-600">
+            <span>{{ $t('login.noAccount') }}</span>
+            <RouterLink class="text-theme" :to="{ name: 'Register' }">
+              {{ $t('login.register') }}
+            </RouterLink>
+          </div>
+        </ElForm>
+
+        <div v-else class="social-login-panel">
+          <p class="social-login-panel__hint">{{ $t('login.social.hint') }}</p>
+          <div class="social-login-methods">
+            <button
+              v-for="item in socialMethods"
+              :key="item.key"
+              type="button"
+              class="social-login-btn"
+              @click="handleSocialLogin(item.key)"
+            >
+              <span class="social-login-icon" :class="`is-${item.key}`">
+                <ArtSvgIcon :icon="item.icon" class="text-xl" />
+              </span>
+              <span>{{ item.label }}</span>
+            </button>
+          </div>
+          <div class="mt-5 text-sm text-gray-600">
+            <span>{{ $t('login.noAccount') }}</span>
+            <RouterLink class="text-theme" :to="{ name: 'Register' }">
+              {{ $t('login.register') }}
+            </RouterLink>
           </div>
         </div>
       </div>
@@ -180,6 +164,7 @@
 <script setup lang="ts">
   import AppConfig from '@/config'
   import { HOME_PAGE_PATH } from '@/router'
+  import { cancelPendingRouterReset, resetRouteInitState } from '@/router/guards/beforeEach'
   import { useUserStore } from '@/store/modules/user'
   import { useI18n } from 'vue-i18n'
   import { HttpError } from '@/utils/http/error'
@@ -285,9 +270,7 @@
     try {
       smsSending.value = true
       await fetchSendSmsCode({ phone: formData.phone, scene: 'login' })
-      ElMessage.success(
-        isMock || showDevSmsHint ? t('login.mockCodeHint') : '验证码已发送'
-      )
+      ElMessage.success(isMock || showDevSmsHint ? t('login.mockCodeHint') : '验证码已发送')
       startCountdown()
     } catch (error: any) {
       ElMessage.error(error?.message || '发送失败')
@@ -335,6 +318,9 @@
 
       userStore.setToken(token, refreshToken)
       userStore.setLoginStatus(true)
+      // 取消上次退出登录的延时清路由，避免刚注册的动态路由被清掉导致菜单点不动
+      cancelPendingRouterReset()
+      resetRouteInitState()
       showLoginSuccessNotice()
 
       const redirect = route.query.redirect as string
@@ -375,6 +361,6 @@
   @import './style.css';
 
   .login-tabs :deep(.el-tabs__header) {
-    margin-bottom: 8px;
+    margin-bottom: 20px;
   }
 </style>

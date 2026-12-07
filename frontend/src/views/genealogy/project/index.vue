@@ -256,8 +256,43 @@
         <span class="text-sm text-g-600 truncate">{{ form.name || '本期配置' }}</span>
       </div>
 
-      <div class="art-card p-5 flex-1 min-h-0 overflow-auto">
-        <ElTabs v-model="activeTab">
+      <div class="art-card project-detail-card p-5 flex-1 min-h-0">
+        <div class="project-tab-bar">
+          <div class="project-tab-bar__nav" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              class="project-tab-bar__item"
+              :class="{ 'is-active': activeTab === 'team' }"
+              :aria-selected="activeTab === 'team'"
+              @click="activeTab = 'team'"
+            >
+              团队配置
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="project-tab-bar__item"
+              :class="{ 'is-active': activeTab === 'info' }"
+              :aria-selected="activeTab === 'info'"
+              @click="activeTab = 'info'"
+            >
+              项目信息
+            </button>
+          </div>
+          <ElButton
+            v-if="activeTab === 'team'"
+            class="project-tab-extra"
+            type="primary"
+            plain
+            v-ripple
+            @click="openAddEditorDialog"
+          >
+            <ArtSvgIcon icon="ri:user-add-line" class="mr-1" />
+            添加编委
+          </ElButton>
+        </div>
+        <ElTabs v-model="activeTab" class="project-detail-tabs">
           <!-- 默认进团队：立项已在创建弹窗完成，详情侧重组编 · §3.4 页面 04 -->
           <ElTabPane label="团队配置" name="team">
             <div class="flex-cb flex-wrap gap-2 mb-3">
@@ -279,18 +314,12 @@
                   编委 {{ editors.length }} 人 · 本期名录
                 </span>
               </div>
-              <ElSpace wrap>
-                <ElCheckbox
-                  :model-value="form.chiefEditorByOwner !== false"
-                  @update:model-value="onChiefByOwnerChange"
-                >
-                  理事长兼任总纂
-                </ElCheckbox>
-                <ElButton type="primary" plain v-ripple @click="openAddEditorDialog">
-                  <ArtSvgIcon icon="ri:user-add-line" class="mr-1" />
-                  添加编委
-                </ElButton>
-              </ElSpace>
+              <ElCheckbox
+                :model-value="form.chiefEditorByOwner !== false"
+                @update:model-value="onChiefByOwnerChange"
+              >
+                理事长兼任总纂
+              </ElCheckbox>
             </div>
 
             <ElTable :data="teamTableRows" stripe border class="w-full mb-4">
@@ -425,9 +454,8 @@
 
           <ElTabPane label="项目信息" name="info">
             <div class="max-w-xl">
-              <div class="flex-cb flex-wrap gap-2 mb-4">
-                <p class="text-sm text-g-500">立项时已登记；如需更正可点编辑。</p>
-                <ElButton v-if="!editingInfo" type="primary" plain v-ripple @click="startEditInfo">
+              <div v-if="!editingInfo" class="mb-4">
+                <ElButton type="primary" plain v-ripple @click="startEditInfo">
                   <ArtSvgIcon icon="ri:edit-line" class="mr-1" />
                   编辑
                 </ElButton>
@@ -514,7 +542,11 @@
   import { useUserStore } from '@/store/modules/user'
   import { useGenealogyStore } from '@/store/modules/genealogy'
   import { useGenealogyContext } from '@/hooks/core/useGenealogyContext'
-  import { adYearToGanZhi, ganZhiToNearestAdYear, normalizeGanZhi } from '@/utils/genealogy/xiupu-year'
+  import {
+    adYearToGanZhi,
+    ganZhiToNearestAdYear,
+    normalizeGanZhi
+  } from '@/utils/genealogy/xiupu-year'
   import StageFlowActions from '@/components/business/stage-flow-actions/index.vue'
 
   defineOptions({ name: 'GenealogyProject' })
@@ -1174,6 +1206,91 @@
 </script>
 
 <style scoped lang="scss">
+  .project-detail-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .project-tab-bar {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+    align-items: center;
+    margin-bottom: 12px;
+    background: var(--el-bg-color);
+    border-bottom: 2px solid var(--el-border-color-light);
+  }
+
+  .project-tab-bar__nav {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .project-tab-bar__item {
+    position: relative;
+    height: var(--el-tabs-header-height, 40px);
+    padding: 0 20px;
+    border: none;
+    background: transparent;
+    color: var(--el-text-color-primary);
+    font-size: var(--el-font-size-base);
+    font-weight: 500;
+    line-height: var(--el-tabs-header-height, 40px);
+    cursor: pointer;
+
+    &:first-child {
+      padding-left: 0;
+    }
+
+    &:hover {
+      color: var(--el-color-primary);
+    }
+
+    &.is-active {
+      color: var(--el-color-primary);
+
+      &::after {
+        content: '';
+        position: absolute;
+        right: 0;
+        bottom: -2px;
+        left: 0;
+        height: 2px;
+        background: var(--el-color-primary);
+      }
+    }
+  }
+
+  .project-tab-extra {
+    flex-shrink: 0;
+    margin-left: 12px;
+  }
+
+  .project-detail-tabs {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+
+    :deep(.el-tabs__header) {
+      display: none;
+    }
+
+    :deep(.el-tabs__content) {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+    }
+  }
+
   .period-card {
     display: flex;
     flex-direction: column;

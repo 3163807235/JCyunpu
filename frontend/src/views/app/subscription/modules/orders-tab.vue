@@ -73,7 +73,7 @@
 
 <script setup lang="ts">
   import { ElMessage } from 'element-plus'
-  import { fetchSubscriptionOrders } from '@/api/subscription'
+  import { fetchOrderDetail, fetchSubscriptionOrders } from '@/api/subscription'
 
   defineOptions({ name: 'SubscriptionOrdersTab' })
 
@@ -85,6 +85,27 @@
   const paymentStatus = ref<Api.Subscription.PaymentStatus | undefined>()
   const detailVisible = ref(false)
   const detail = ref<Api.Subscription.OrderItem | null>(null)
+
+  async function handlePayReturn() {
+    let orderNo = ''
+    try {
+      orderNo = sessionStorage.getItem('pay_return_order') || ''
+      if (orderNo) sessionStorage.removeItem('pay_return_order')
+    } catch {
+      return
+    }
+    if (!orderNo) return
+    try {
+      const order = await fetchOrderDetail(orderNo)
+      if (order.paymentStatus === 1) {
+        ElMessage.success('支付成功，权益已更新')
+      } else if (order.paymentStatus === 0) {
+        ElMessage.info('尚未确认到账，请稍后刷新订单')
+      }
+    } catch {
+      /* 回跳提示失败不影响订单列表 */
+    }
+  }
 
   const statusLabel = (s: Api.Subscription.PaymentStatus) => {
     const map: Record<Api.Subscription.PaymentStatus, string> = {
@@ -130,6 +151,9 @@
     detailVisible.value = true
   }
 
-  onMounted(load)
+  onMounted(async () => {
+    await load()
+    await handlePayReturn()
+  })
   defineExpose({ reload: load })
 </script>

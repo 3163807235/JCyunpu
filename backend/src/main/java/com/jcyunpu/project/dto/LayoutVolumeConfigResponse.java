@@ -28,7 +28,10 @@ public class LayoutVolumeConfigResponse {
   private Double bodySize;
   private Double headingSize;
   private Boolean punctEnable;
+  private String punctColor;
   private Integer tocMaxLevel;
   private String compiler;
   private String compileDate;
+  private VolumeTreeConfig tree;
+  private VolumeRegisterConfig register;
 }

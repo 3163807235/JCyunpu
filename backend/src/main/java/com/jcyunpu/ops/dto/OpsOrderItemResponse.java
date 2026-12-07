@@ -16,6 +16,9 @@ public class OpsOrderItemResponse {
   private Integer paymentStatus;
   private String paidAt;
   private String createdAt;
+  private String refundReason;
+  private String refundedAt;
+  private String adminRemark;
   private Map<String, Integer> grantedQuota;
   private String userNick;
   private String userPhone;

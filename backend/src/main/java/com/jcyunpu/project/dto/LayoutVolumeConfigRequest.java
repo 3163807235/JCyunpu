@@ -35,8 +35,12 @@ public class LayoutVolumeConfigRequest {
   private Double bodySize;
   private Double headingSize;
   private Boolean punctEnable;
+  /** 句读点颜色 #RRGGBB */
+  private String punctColor;
   /** 0=仅章，1=章+节 */
   private Integer tocMaxLevel;
   private String compiler;
   private String compileDate;
+  private VolumeTreeConfig tree;
+  private VolumeRegisterConfig register;
 }

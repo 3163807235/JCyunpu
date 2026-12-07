@@ -110,6 +110,8 @@ export default ({ mode }: { mode: string }) => {
     ],
     // 依赖预构建：避免运行时重复请求与转换，提升首次加载速度
     optimizeDeps: {
+      // 成册世系图读取 tiles.spGap；预构建产物带强缓存，改库后浏览器仍会用旧包
+      exclude: ['family-tree-chart'],
       include: [
         'echarts/core',
         'echarts/charts',

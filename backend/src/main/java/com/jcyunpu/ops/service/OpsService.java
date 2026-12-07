@@ -21,6 +21,7 @@ import com.jcyunpu.ops.dto.OpsDashboardTrendPoint;
 import com.jcyunpu.ops.dto.OpsOrderItemResponse;
 import com.jcyunpu.ops.dto.OpsUserItemResponse;
 import com.jcyunpu.ops.support.AdminGuard;
+import com.jcyunpu.platform.rbac.OpsPermissions;
 import com.jcyunpu.order.entity.Order;
 import com.jcyunpu.order.mapper.OrderMapper;
 import com.jcyunpu.person.entity.Person;
@@ -76,7 +77,7 @@ public class OpsService {
   private final ObjectMapper objectMapper;
 
   public OpsDashboardResponse dashboard() {
-    adminGuard.requireAdmin();
+    adminGuard.requirePermission(OpsPermissions.DASHBOARD_VIEW);
     LocalDateTime now = LocalDateTime.now();
     LocalDate today = now.toLocalDate();
     LocalDateTime dayStart = today.atStartOfDay();
@@ -344,8 +345,13 @@ public class OpsService {
   }
 
   public PageResult<OpsUserItemResponse> listUsers(
-      long current, long size, String keyword, String status, String planType) {
-    adminGuard.requireAdmin();
+      long current,
+      long size,
+      String keyword,
+      String status,
+      String planType,
+      String alert) {
+    adminGuard.requirePermission(OpsPermissions.USERS_VIEW);
     LambdaQueryWrapper<UserAccount> q =
         new LambdaQueryWrapper<UserAccount>().orderByDesc(UserAccount::getCreatedAt);
     if (StringUtils.hasText(keyword)) {
@@ -363,30 +369,66 @@ public class OpsService {
     } else if ("normal".equalsIgnoreCase(status)) {
       q.eq(UserAccount::getStatus, 1);
     }
-    Page<UserAccount> page = userAccountMapper.selectPage(new Page<>(current, size), q);
-    List<OpsUserItemResponse> records =
-        page.getRecords().stream()
-            .map(this::toUserItem)
-            .filter(u -> matchPlan(u, planType))
-            .toList();
-    // planType 过滤在内存：若过滤导致本页偏少可接受（MVP）
-    if (StringUtils.hasText(planType)) {
-      // 重新全量过滤分页更准但成本高；对小数据 MVP 用二次查询
+    boolean needMemoryFilter = StringUtils.hasText(planType) || StringUtils.hasText(alert);
+    if (needMemoryFilter) {
       List<UserAccount> all = userAccountMapper.selectList(q);
       List<OpsUserItemResponse> filtered =
-          all.stream().map(this::toUserItem).filter(u -> matchPlan(u, planType)).toList();
+          all.stream()
+              .map(this::toUserItem)
+              .filter(u -> matchPlan(u, planType))
+              .filter(u -> matchAlert(u, alert))
+              .toList();
       long total = filtered.size();
       long from = Math.max(0, (current - 1) * size);
-      List<OpsUserItemResponse> slice =
-          filtered.stream().skip(from).limit(size).toList();
+      List<OpsUserItemResponse> slice = filtered.stream().skip(from).limit(size).toList();
       return new PageResult<>(current, size, total, slice);
     }
+    Page<UserAccount> page = userAccountMapper.selectPage(new Page<>(current, size), q);
+    List<OpsUserItemResponse> records =
+        page.getRecords().stream().map(this::toUserItem).toList();
     return new PageResult<>(page.getCurrent(), page.getSize(), page.getTotal(), records);
+  }
+
+  public OpsUserItemResponse getUser(Long userId) {
+    adminGuard.requirePermission(OpsPermissions.USERS_VIEW);
+    UserAccount user = userAccountMapper.selectById(userId);
+    if (user == null) {
+      throw new BizException(27002, "用户不存在");
+    }
+    return toUserItem(user);
+  }
+
+  @Transactional
+  public OpsUserItemResponse updateUserRemark(
+      Long userId, String remark, String ip, String ua) {
+    UserAccount admin = adminGuard.requirePermission(OpsPermissions.USERS_REMARK);
+    UserAccount user = userAccountMapper.selectById(userId);
+    if (user == null) {
+      throw new BizException(27002, "用户不存在");
+    }
+    Tenant tenant = tenantMapper.selectById(user.getTenantId());
+    if (tenant == null) {
+      throw new BizException(27005, "租户不存在");
+    }
+    String value = remark == null ? "" : remark.trim();
+    tenant.setOpsRemark(StringUtils.hasText(value) ? value : null);
+    tenant.setUpdatedAt(LocalDateTime.now());
+    tenantMapper.updateById(tenant);
+    writeAdminLog(
+        admin,
+        "user.remark",
+        "user",
+        userId,
+        "更新用户「" + user.getNickname() + "」运营备注",
+        Map.of("remark", value),
+        ip,
+        ua);
+    return toUserItem(user);
   }
 
   @Transactional
   public OpsUserItemResponse freeze(Long userId, FreezeUserRequest req, String ip, String ua) {
-    UserAccount admin = adminGuard.requireAdmin();
+    UserAccount admin = adminGuard.requirePermission(OpsPermissions.USERS_FREEZE);
     if (admin.getId().equals(userId)) {
       throw new BizException(27001, "不能冻结当前登录管理员");
     }
@@ -426,7 +468,7 @@ public class OpsService {
 
   @Transactional
   public OpsUserItemResponse unfreeze(Long userId, String ip, String ua) {
-    UserAccount admin = adminGuard.requireAdmin();
+    UserAccount admin = adminGuard.requirePermission(OpsPermissions.USERS_FREEZE);
     UserAccount user = userAccountMapper.selectById(userId);
     if (user == null) {
       throw new BizException(27002, "用户不存在");
@@ -460,22 +502,107 @@ public class OpsService {
     return toUserItem(user);
   }
 
-  public PageResult<OpsOrderItemResponse> listOrders(long current, long size, Integer paymentStatus) {
-    adminGuard.requireAdmin();
+  public PageResult<OpsOrderItemResponse> listOrders(
+      long current, long size, Integer paymentStatus, String keyword) {
+    adminGuard.requirePermission(OpsPermissions.ORDERS_VIEW);
     LambdaQueryWrapper<Order> q =
         new LambdaQueryWrapper<Order>().orderByDesc(Order::getCreatedAt);
     if (paymentStatus != null) {
       q.eq(Order::getPaymentStatus, paymentStatus);
     }
+    if (StringUtils.hasText(keyword)) {
+      String kw = keyword.trim();
+      q.and(
+          w ->
+              w.like(Order::getOrderNo, kw)
+                  .or()
+                  .like(Order::getProductName, kw));
+    }
     Page<Order> page = orderMapper.selectPage(new Page<>(current, size), q);
     List<OpsOrderItemResponse> records =
         page.getRecords().stream().map(this::toOrderItem).toList();
+    // 关键词含用户昵称/手机时二次过滤（MVP 小数据）
+    if (StringUtils.hasText(keyword)) {
+      String kw = keyword.trim().toLowerCase(Locale.ROOT);
+      List<OpsOrderItemResponse> all =
+          orderMapper.selectList(q).stream().map(this::toOrderItem).toList();
+      List<OpsOrderItemResponse> filtered =
+          all.stream()
+              .filter(
+                  o ->
+                      containsIgnore(o.getOrderNo(), kw)
+                          || containsIgnore(o.getProductName(), kw)
+                          || containsIgnore(o.getUserNick(), kw)
+                          || containsIgnore(o.getUserPhone(), kw))
+              .toList();
+      long from = Math.max(0, (current - 1) * size);
+      return new PageResult<>(
+          current, size, filtered.size(), filtered.stream().skip(from).limit(size).toList());
+    }
     return new PageResult<>(page.getCurrent(), page.getSize(), page.getTotal(), records);
+  }
+
+  @Transactional
+  public OpsOrderItemResponse updateOrderRemark(
+      Long orderId, String remark, String ip, String ua) {
+    UserAccount admin = adminGuard.requirePermission(OpsPermissions.ORDERS_REMARK);
+    Order order = orderMapper.selectById(orderId);
+    if (order == null) {
+      throw new BizException(27006, "订单不存在");
+    }
+    String value = remark == null ? "" : remark.trim();
+    order.setAdminRemark(StringUtils.hasText(value) ? value : null);
+    order.setAdminUserId(admin.getId());
+    order.setUpdatedAt(LocalDateTime.now());
+    orderMapper.updateById(order);
+    writeAdminLog(
+        admin,
+        "order.remark",
+        "order",
+        orderId,
+        "更新订单「" + order.getOrderNo() + "」备注",
+        Map.of("remark", value),
+        ip,
+        ua);
+    return toOrderItem(order);
+  }
+
+  /**
+   * 售后退款：仅标记订单退款并写审计。额度回滚需人工核对（MVP 不自动冲正）。
+   */
+  @Transactional
+  public OpsOrderItemResponse refundOrder(Long orderId, String reason, String ip, String ua) {
+    UserAccount admin = adminGuard.requirePermission(OpsPermissions.ORDERS_REFUND);
+    Order order = orderMapper.selectById(orderId);
+    if (order == null) {
+      throw new BizException(27006, "订单不存在");
+    }
+    if (order.getPaymentStatus() == null || order.getPaymentStatus() != 1) {
+      throw new BizException(27007, "仅已支付订单可退款");
+    }
+    String why = reason.trim();
+    LocalDateTime now = LocalDateTime.now();
+    order.setPaymentStatus(3);
+    order.setRefundReason(why);
+    order.setRefundedAt(now);
+    order.setAdminUserId(admin.getId());
+    order.setUpdatedAt(now);
+    orderMapper.updateById(order);
+    writeAdminLog(
+        admin,
+        "order.refund",
+        "order",
+        orderId,
+        "退款订单「" + order.getOrderNo() + "」",
+        Map.of("reason", why, "amount", order.getAmount() == null ? 0 : order.getAmount()),
+        ip,
+        ua);
+    return toOrderItem(order);
   }
 
   public PageResult<OpsAuditItemResponse> listAudits(
       long current, long size, String keyword, String action) {
-    adminGuard.requireAdmin();
+    adminGuard.requirePermission(OpsPermissions.AUDIT_VIEW);
     LambdaQueryWrapper<OperationLog> q =
         new LambdaQueryWrapper<OperationLog>()
             .eq(OperationLog::getLogCategory, "admin")
@@ -576,6 +703,8 @@ public class OpsService {
         .id(user.getId())
         .nickName(user.getNickname())
         .phone(user.getPhone())
+        .email(user.getEmail())
+        .avatarUrl(user.getAvatarUrl())
         .registeredAt(DateTimes.format(user.getCreatedAt()))
         .planType(uiPlan)
         .planName(planName)
@@ -587,6 +716,7 @@ public class OpsService {
             sub == null || sub.getStorageQuotaMb() == null ? 0 : sub.getStorageQuotaMb())
         .status(frozen ? "frozen" : "normal")
         .freezeReason(tenant == null ? null : tenant.getFrozenReason())
+        .remark(tenant == null ? null : tenant.getOpsRemark())
         .build();
   }
 
@@ -618,6 +748,9 @@ public class OpsService {
         .paymentStatus(order.getPaymentStatus())
         .paidAt(DateTimes.format(order.getPaidAt()))
         .createdAt(DateTimes.format(order.getCreatedAt()))
+        .refundReason(order.getRefundReason())
+        .refundedAt(DateTimes.format(order.getRefundedAt()))
+        .adminRemark(order.getAdminRemark())
         .grantedQuota(granted)
         .userNick(nick)
         .userPhone(phone)
@@ -673,6 +806,38 @@ public class OpsService {
       want = "pro";
     }
     return want.equalsIgnoreCase(u.getPlanType());
+  }
+
+  private boolean matchAlert(OpsUserItemResponse u, String alert) {
+    if (!StringUtils.hasText(alert)) {
+      return true;
+    }
+    String a = alert.trim().toLowerCase(Locale.ROOT);
+    if ("expiresoon".equals(a) || "expire_soon".equals(a)) {
+      return isExpireSoon(u);
+    }
+    if ("quotaexhausted".equals(a) || "quota_exhausted".equals(a)) {
+      return u.getPersonLimit() > 0 && u.getPersonUsed() >= u.getPersonLimit();
+    }
+    return true;
+  }
+
+  private boolean isExpireSoon(OpsUserItemResponse u) {
+    if (!StringUtils.hasText(u.getExpireAt()) || "frozen".equals(u.getStatus())) {
+      return false;
+    }
+    try {
+      LocalDateTime exp =
+          LocalDateTime.parse(u.getExpireAt(), DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+      LocalDateTime now = LocalDateTime.now();
+      return !exp.isBefore(now) && !exp.isAfter(now.plusDays(7));
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  private static boolean containsIgnore(String src, String kwLower) {
+    return src != null && src.toLowerCase(Locale.ROOT).contains(kwLower);
   }
 
   private static long parseLongOrNeg(String s) {

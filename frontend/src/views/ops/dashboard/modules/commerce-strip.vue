@@ -18,7 +18,7 @@
         <button
           type="button"
           class="w-full rounded-xl border border-g-200/80 bg-g-50/60 px-4 py-4 text-left tad-300 hover:border-theme mb-3 sm:mb-0"
-          @click="onNavigate('/ops/orders')"
+          @click="onNavigate('/ops/orders?paymentStatus=1')"
         >
           <p class="text-xs text-g-500">{{ rangeLabel }}订单</p>
           <ArtCountTo class="text-2xl font-medium mt-1" :target="current.count" :duration="1000" />

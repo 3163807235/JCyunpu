@@ -3,7 +3,7 @@
  * 仅收入内容编排「谱书章节」中用户已添加的章节，不强制封面/世系图等
  */
 import { createVolumePlan } from 'family-tree-chart'
-import type { ChapterKind, FamilyNode, PlanSeed, VolumePlan } from 'family-tree-chart'
+import type { BookLayoutOptions, ChapterKind, FamilyNode, PlanSeed, TreeTileOptions, VolumePlan } from 'family-tree-chart'
 import { isStructuralChapterType } from '@/constants/chapter'
 import {
   mmToPx,
@@ -81,6 +81,77 @@ export interface BuildVolumePlanInput {
   options?: Partial<VolumeLayoutOptions> | null
 }
 
+function treeTilesFromOptions(opt: VolumeLayoutOptions): TreeTileOptions {
+  const tree = opt.tree
+  const tiles: TreeTileOptions = {
+    showRank: tree.showRank,
+    showInherit: tree.showInherit,
+    spouseFormat: tree.spouseFormat,
+    gapX: tree.gapX,
+    gapY: tree.gapY,
+    mainSize: tree.mainSize,
+    auxSize: tree.auxSize,
+    spGap: tree.spGap,
+    padding: tree.padding
+  }
+  return tiles
+}
+
+function registerOptionsFromVolume(opt: VolumeLayoutOptions): BookLayoutOptions {
+  const reg = opt.register
+  return {
+    nameSize: reg.nameSize,
+    bioSize: reg.bioSize,
+    bioLineSpacing: reg.bioLineSpacing,
+    nameFontWeight: reg.nameFontWeight,
+    nameFontFamily: reg.nameFontFamily || opt.titleFontFamily || undefined,
+    bioFontFamily: reg.bioFontFamily || opt.bodyFontFamily || undefined,
+    enablePunct: opt.punctEnable,
+    punctColor: opt.punctColor
+  }
+}
+
+function chapterOverride(
+  ch: Api.Chapter.Item,
+  tree: FamilyNode,
+  opt: VolumeLayoutOptions
+): NonNullable<PlanSeed['chapters']>[number] {
+  const kind = CHAPTER_KIND_MAP[ch.chapterType] || 'custom'
+  const id = `chapter-${ch.id}`
+  const title = ch.title?.trim() || '未命名章节'
+  if (ch.chapterType === 'tree_diagram') {
+    return {
+      id,
+      kind,
+      title,
+      enabled: true,
+      content: { type: 'tree', root: tree, tiles: treeTilesFromOptions(opt) }
+    }
+  }
+  if (ch.chapterType === 'register') {
+    return {
+      id,
+      kind,
+      title,
+      enabled: true,
+      content: { type: 'register', root: tree, options: registerOptionsFromVolume(opt) }
+    }
+  }
+  if (isStructuralChapterType(ch.chapterType)) {
+    return { id, kind, title, enabled: true }
+  }
+  return {
+    id,
+    kind,
+    title,
+    enabled: true,
+    content: {
+      type: 'text',
+      blocks: htmlToTextBlocks(ch.contentHtml || '')
+    }
+  }
+}
+
 function applyVolumeOptions(seed: PlanSeed, raw?: Partial<VolumeLayoutOptions> | null): PlanSeed {
   const opt = normalizeVolumeOptions(raw)
   const paper = VOLUME_PAPER_PRESETS[opt.paper]
@@ -106,7 +177,7 @@ function applyVolumeOptions(seed: PlanSeed, raw?: Partial<VolumeLayoutOptions> |
       bodyFontFamily: opt.bodyFontFamily || undefined,
       titleFontFamily: opt.titleFontFamily || undefined
     },
-    punct: { enable: opt.punctEnable },
+    punct: { enable: opt.punctEnable, color: opt.punctColor },
     toc: { maxLevel: opt.tocMaxLevel }
   }
 }
@@ -119,30 +190,10 @@ export function buildVolumePlan(input: BuildVolumePlanInput): VolumePlan {
     (a, b) => a.sortOrder - b.sortOrder || a.id - b.id
   )
 
-  const chapterOverrides: NonNullable<PlanSeed['chapters']> = []
-
-  for (const ch of bizChapters) {
-    const kind = CHAPTER_KIND_MAP[ch.chapterType] || 'custom'
-    const id = `chapter-${ch.id}`
-    const title = ch.title?.trim() || '未命名章节'
-
-    if (isStructuralChapterType(ch.chapterType)) {
-      // 不传 content，由 createVolumePlan/createChapter 按 kind + tree 生成封面/总目/世系等
-      chapterOverrides.push({ id, kind, title, enabled: true })
-      continue
-    }
-
-    chapterOverrides.push({
-      id,
-      kind,
-      title,
-      enabled: true,
-      content: {
-        type: 'text',
-        blocks: htmlToTextBlocks(ch.contentHtml || '')
-      }
-    })
-  }
+  const opt = normalizeVolumeOptions(input.options)
+  const chapterOverrides: NonNullable<PlanSeed['chapters']> = bizChapters.map((ch) =>
+    chapterOverride(ch, input.tree, opt)
+  )
 
   return createVolumePlan(
     applyVolumeOptions(
@@ -188,24 +239,24 @@ export function buildChapterDraftPlan(input: BuildChapterDraftInput): VolumePlan
   const needsTree = input.chapterType === 'tree_diagram' || input.chapterType === 'register'
   if (needsTree && !input.tree) return null
 
-  const kind = CHAPTER_KIND_MAP[input.chapterType] || 'literature'
   const title = input.chapterTitle?.trim() || '未命名章节'
   const tree = input.tree || PREVIEW_STUB_TREE
 
-  const chapter: NonNullable<PlanSeed['chapters']>[number] = isStructuralChapterType(
-    input.chapterType
+  const opt = normalizeVolumeOptions(input.options)
+  const chapter = chapterOverride(
+    {
+      id: 0,
+      genealogyId: 0,
+      chapterType: input.chapterType,
+      title,
+      contentHtml: input.contentHtml || '',
+      sortOrder: 0,
+      createdAt: ''
+    },
+    tree,
+    opt
   )
-    ? { id: 'draft-preview', kind, title, enabled: true }
-    : {
-        id: 'draft-preview',
-        kind,
-        title,
-        enabled: true,
-        content: {
-          type: 'text',
-          blocks: htmlToTextBlocks(input.contentHtml || '')
-        }
-      }
+  chapter.id = 'draft-preview'
 
   return createVolumePlan(
     applyVolumeOptions(

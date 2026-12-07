@@ -198,8 +198,13 @@ class VersionManager {
     legacyStorage: ReturnType<typeof this.findLegacyStorage>
   ): Promise<void> {
     try {
+      // 无 changelog 时仍完成版本迁移与旧数据清理，避免每次启动重复告警
       if (!upgradeLogList.value.length) {
-        console.warn('[Upgrade] 升级日志列表为空')
+        this.setStoredVersion(StorageConfig.CURRENT_VERSION)
+        this.cleanupLegacyData(legacyStorage.oldSysKey, legacyStorage.oldVersionKeys)
+        console.info(
+          `[Upgrade] 无升级公告，已静默迁移: ${storedVersion} → ${StorageConfig.CURRENT_VERSION}`
+        )
         return
       }
 

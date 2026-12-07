@@ -59,6 +59,10 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/public/**")
                     .permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/payments/alipay/notify")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/payments/wechat/notify")
+                    .permitAll()
                     .anyRequest()
                     .authenticated())
         .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);

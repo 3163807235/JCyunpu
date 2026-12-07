@@ -270,6 +270,7 @@
   } from '@/api/person'
   import { fetchSubscriptionSummary, fetchGenealogyDetail } from '@/api/genealogy'
   import { fetchCreateRelation, fetchDeleteRelation, fetchRelationList } from '@/api/relationship'
+  import { fetchAcquireLock, fetchReleaseLock } from '@/api/lock'
   import { FATHER_REL_TYPES } from '@/mock/relationship'
   import { useGenealogyStore } from '@/store/modules/genealogy'
   import { useUserStore } from '@/store/modules/user'
@@ -899,11 +900,34 @@
     }
   )
 
+  /**
+   * 保存主系时会顺带改已有配偶姓名。配偶是另一条人物记录，须单独持锁（产品 §1.6）。
+   * 当前弹窗只持有被编辑人的锁，不能拿它去写配偶。
+   */
+  const withPersonWriteLock = async <T>(personId: number, fn: () => Promise<T>): Promise<T> => {
+    if (props.editItem?.id === personId) return fn()
+    const params: Api.Lock.LockParams = {
+      genealogyId: props.genealogyId,
+      resourceType: 'person',
+      resourceId: String(personId)
+    }
+    await fetchAcquireLock(params)
+    try {
+      return await fn()
+    } finally {
+      await fetchReleaseLock(params).catch(() => undefined)
+    }
+  }
+
   const resolveSpousePersonId = async (row: SpouseRow): Promise<number | null> => {
     const fullName = spouseDisplayName(row.xing, row.name)
     if (row.personId) {
-      if (fullName) {
-        await fetchUpdatePerson(row.personId, { nameWei: fullName })
+      const existing = allPersons.value.find((p) => p.id === row.personId)
+      if (fullName && fullName !== (existing?.nameWei || '').trim()) {
+        const spouseId = row.personId
+        await withPersonWriteLock(spouseId, () =>
+          fetchUpdatePerson(spouseId, { nameWei: fullName })
+        )
       }
       return row.personId
     }
@@ -972,7 +996,21 @@
             (r.relType === 'spouse' || r.relType === 'zhuixu') &&
             (r.fromPersonId === personId || r.toPersonId === personId)
         )
-        for (const r of spouseRels) await fetchDeleteRelation(r.id)
+        const removedSpouseIds = new Set<number>()
+        for (const r of spouseRels) {
+          if (removedSpouseIds.has(r.id)) continue
+          await fetchDeleteRelation(r.id)
+          removedSpouseIds.add(r.id)
+          // 服务端删除配偶边时会同时删掉反向边，这里不要再请求一次
+          const reverse = spouseRels.find(
+            (o) =>
+              o.id !== r.id &&
+              o.relType === r.relType &&
+              o.fromPersonId === r.toPersonId &&
+              o.toPersonId === r.fromPersonId
+          )
+          if (reverse) removedSpouseIds.add(reverse.id)
+        }
 
         for (const row of spouseRows.value) {
           const spouseId = await resolveSpousePersonId(row)

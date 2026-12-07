@@ -6,7 +6,11 @@
       class="mb-3! shrink-0"
       type="info"
       :closable="false"
-      title="你当前为族谱成员（只读）：可浏览人员，不可新增、编辑、导入或删除。"
+      :title="
+        selfPersonId
+          ? '这里只显示父母、自己和兄弟姊妹，以及自己与兄弟姊妹的子女（上下各一辈）。只能编辑自己这一条，世代和亲属关系由委员会维护。'
+          : '尚未认领自己的人物。请到个人中心申请认领，通过后才能看到家人并编辑自己的资料。'
+      "
     />
     <ElAlert
       v-else-if="subscriptionExpired"
@@ -25,7 +29,7 @@
 
     <PersonSearch v-model="searchForm" @search="handleSearch" @reset="handleReset" />
 
-    <p class="text-xs text-g-500 mb-3 shrink-0">
+    <p v-if="!memberReadOnly" class="text-xs text-g-500 mb-3 shrink-0">
       额度
       {{ personUsed }}
       /
@@ -38,7 +42,8 @@
       <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="refreshAll">
         <template #left>
           <ElSpace wrap>
-            <ElButton :disabled="memberReadOnly" @click="trashVisible = true">回收站</ElButton>
+            <ElButton v-if="!memberReadOnly" @click="reviewVisible = true">认领与资料确认</ElButton>
+            <ElButton v-if="!memberReadOnly" @click="trashVisible = true">回收站</ElButton>
             <ElButton :disabled="!canWrite || quotaExhausted" @click="importVisible = true">
               批量导入
             </ElButton>
@@ -92,7 +97,8 @@
       :person="actionPerson"
       :persons="allPersons"
       :father-relations="actionFatherRels"
-      @success="loadRelations"
+      :relations="relations"
+      @success="onPersonChanged"
     />
     <PersonBatchChildrenDialog
       v-model:visible="batchChildrenVisible"
@@ -106,6 +112,16 @@
       :person-limit="personLimit"
       @success="onPersonChanged"
     />
+    <SelfProfileEditDialog
+      v-model:visible="selfEditVisible"
+      :genealogy-id="genealogyId"
+      @saved="onPersonChanged"
+    />
+    <SelfProfileReviewDialog
+      v-model:visible="reviewVisible"
+      :genealogy-id="genealogyId"
+      @changed="onPersonChanged"
+    />
   </div>
 </template>
 
@@ -117,6 +133,7 @@
     type ButtonMoreItem
   } from '@/components/core/forms/art-button-more/index.vue'
   import { fetchPersonList, fetchSoftDeletePerson } from '@/api/person'
+  import { fetchSelfProfile } from '@/api/self-profile'
   import { fetchSubscriptionSummary } from '@/api/genealogy'
   import { fetchRelationList } from '@/api/relationship'
   import { useEditLock } from '@/hooks/core/useEditLock'
@@ -126,14 +143,16 @@
   import PersonDetailDialog from './person-detail-dialog.vue'
   import PersonFatherDialog from './person-father-dialog.vue'
   import PersonBatchChildrenDialog from './person-batch-children-dialog.vue'
-  import PersonImportDialog from './person-import-dialog.vue'
+  // 异步加载：避免进人员列表就拉 xlsx / xlsx-js-style（后者会触发 Vite stream 警告）
+  const PersonImportDialog = defineAsyncComponent(
+    () => import('./person-import-dialog.vue')
+  )
   import PersonSearch, { type PersonSearchParams } from './person-search.vue'
+  import SelfProfileEditDialog from '../../settings/modules/self-profile-edit-dialog.vue'
+  import SelfProfileReviewDialog from '../../settings/modules/self-profile-review-dialog.vue'
   import { displayXingdi } from '@/utils/genealogy/xingdi'
   import { filterPersonsByLineageScope, isAffinalPerson } from '@/utils/genealogy/person-lineage'
-  import {
-    canSoftDeletePerson,
-    getPersonDeleteBlockReason
-  } from '@/utils/genealogy/person-delete'
+  import { canSoftDeletePerson, getPersonDeleteBlockReason } from '@/utils/genealogy/person-delete'
 
   defineOptions({ name: 'PersonListTab' })
 
@@ -148,6 +167,9 @@
   const fatherVisible = ref(false)
   const batchChildrenVisible = ref(false)
   const importVisible = ref(false)
+  const selfEditVisible = ref(false)
+  const reviewVisible = ref(false)
+  const selfPersonId = ref<number | null>(null)
   const editItem = ref<Api.Person.Item | null>(null)
   const relateFrom = ref<Api.Person.Item | null>(null)
   const actionPerson = ref<Api.Person.Item | null>(null)
@@ -305,7 +327,9 @@
     })
   }
 
-  const fetchList = (params: Record<string, any>) =>
+  const fetchList = (
+    params: Record<string, any>
+  ): Promise<Api.Common.PaginatedResponse<Api.Person.Item>> =>
     fetchPersonList({
       genealogyId: props.genealogyId,
       current: params.current,
@@ -314,7 +338,9 @@
       generation: params.generation,
       gender: params.gender,
       isAlive: params.isAlive,
-      lineageScope: (params.lineageScope as Api.Person.LineageScope) || 'lineage',
+      lineageScope: memberReadOnly.value
+        ? 'all'
+        : (params.lineageScope as Api.Person.LineageScope) || 'lineage',
       scope: 'active'
     })
 
@@ -474,6 +500,30 @@
           }
         },
         {
+          prop: 'contactPhone',
+          label: '联系方式',
+          minWidth: 130,
+          showOverflowTooltip: true,
+          formatter: (row) => row.contactPhone || '—'
+        },
+        {
+          prop: 'boundNickname',
+          label: '认领昵称',
+          minWidth: 110,
+          showOverflowTooltip: true,
+          visible: false,
+          checked: false,
+          formatter: (row) => row.boundNickname || '—'
+        },
+        {
+          prop: 'boundUserId',
+          label: '认领账号ID',
+          width: 120,
+          visible: false,
+          checked: false,
+          formatter: (row) => (row.boundUserId ? String(row.boundUserId) : '—')
+        },
+        {
           prop: 'operation',
           label: '操作',
           width: 240,
@@ -481,17 +531,15 @@
           formatter: (row) => {
             const affinal = isAffinalRow(row)
             return h('div', { class: 'flex items-center flex-nowrap' }, [
-              opIconBtn({
-                title: memberReadOnly.value
-                  ? '成员只读，不可添加'
-                  : affinal
-                    ? '姻亲请在主系人物下添加子女'
-                    : '添加子女',
-                icon: 'ri:user-add-line',
-                toneClass: 'bg-theme/12 text-theme',
-                disabled: affinal || !canWrite.value || quotaExhausted.value,
-                onClick: () => openAddChild(row)
-              }),
+              memberReadOnly.value
+                ? null
+                : opIconBtn({
+                    title: affinal ? '姻亲请在主系人物下添加子女' : '添加子女',
+                    icon: 'ri:user-add-line',
+                    toneClass: 'bg-theme/12 text-theme',
+                    disabled: affinal || !canWrite.value || quotaExhausted.value,
+                    onClick: () => openAddChild(row)
+                  }),
               opIconBtn({
                 title: '查看详情',
                 icon: 'ri:eye-line',
@@ -499,24 +547,28 @@
                 onClick: () => openDetail(row)
               }),
               opIconBtn({
-                title: memberReadOnly.value ? '成员只读，不可编辑' : '编辑',
+                title: memberReadOnly.value
+                  ? row.id === selfPersonId.value
+                    ? '编辑我的资料'
+                    : '只能编辑自己的资料'
+                  : '编辑',
                 icon: 'ri:pencil-line',
                 toneClass: 'bg-secondary/12 text-secondary',
-                disabled: !canEdit.value,
+                disabled: memberReadOnly.value
+                  ? row.id !== selfPersonId.value || subscriptionExpired.value
+                  : !canEdit.value,
                 onClick: () => openEdit(row)
               }),
-              opIconBtn({
-                title: memberReadOnly.value
-                  ? '成员只读，不可更改'
-                  : affinal
-                    ? '姻亲父系由主系维护'
-                    : '更改父节点',
-                icon: 'ri:git-branch-line',
-                toneClass: 'bg-theme/12 text-theme',
-                disabled: affinal || !canWrite.value,
-                onClick: () => openChangeFather(row)
-              }),
-              affinal ? null : opMoreMenu(row)
+              memberReadOnly.value
+                ? null
+                : opIconBtn({
+                    title: affinal ? '姻亲父系由主系维护' : '更改父节点 / 顶端可向上添加父亲',
+                    icon: 'ri:git-branch-line',
+                    toneClass: 'bg-theme/12 text-theme',
+                    disabled: affinal || !canWrite.value,
+                    onClick: () => openChangeFather(row)
+                  }),
+              memberReadOnly.value || affinal ? null : opMoreMenu(row)
             ])
           }
         }
@@ -537,6 +589,7 @@
     () => personsBootstrapped.value && lineagePersonCount.value === 0
   )
   const listEmptyText = computed(() => {
+    if (memberReadOnly.value && !selfPersonId.value) return '尚未认领，请到个人中心申请'
     if (!personsBootstrapped.value) return '暂无数据'
     if (lineagePersonCount.value === 0) {
       if (quotaExhausted.value) {
@@ -574,8 +627,17 @@
     personsBootstrapped.value = true
   }
 
+  const loadSelf = async () => {
+    if (!memberReadOnly.value) {
+      selfPersonId.value = null
+      return
+    }
+    const profile = await fetchSelfProfile(props.genealogyId)
+    selfPersonId.value = profile.bound && profile.person ? profile.person.id : null
+  }
+
   const refreshAll = async () => {
-    await Promise.all([refreshData(), loadRelations(), loadQuota()])
+    await Promise.all([refreshData(), loadRelations(), loadQuota(), loadSelf()])
   }
 
   const handleSearch = (params: PersonSearchParams) => {
@@ -640,6 +702,18 @@
    * 冲突用居中 MessageBox，避免「先闪窗再关掉」
    */
   const openEdit = async (row: Api.Person.Item) => {
+    if (memberReadOnly.value) {
+      if (subscriptionExpired.value) {
+        ElMessage.warning('订阅已过期，仅可浏览')
+        return
+      }
+      if (row.id !== selfPersonId.value) {
+        ElMessage.warning('只能编辑自己的资料')
+        return
+      }
+      selfEditVisible.value = true
+      return
+    }
     if (!assertCanWrite('编辑')) return
     if (editLockBusy.value) return
     editLockBusy.value = true
@@ -664,16 +738,12 @@
       await clearEditLockState()
       if (e?.code === 'LOCK_FORCE_CANCEL' || e?.message === 'cancel') return
       try {
-        await ElMessageBox.alert(
-          e?.message || '该人物正在被他人编辑，请稍后再试',
-          '无法编辑',
-          {
-            type: 'warning',
-            center: true,
-            customClass: 'art-message-box',
-            confirmButtonText: '知道了'
-          }
-        )
+        await ElMessageBox.alert(e?.message || '该人物正在被他人编辑，请稍后再试', '无法编辑', {
+          type: 'warning',
+          center: true,
+          customClass: 'art-message-box',
+          confirmButtonText: '知道了'
+        })
       } catch {
         /* 关闭提示框 */
       }
@@ -747,10 +817,11 @@
       } catch {
         // 详情失败不阻断列表
       }
+      await loadSelf()
       Object.assign(searchParams, {
         genealogyId: id,
         scope: 'active',
-        lineageScope: searchForm.value.lineageScope || 'lineage'
+        lineageScope: memberReadOnly.value ? 'all' : searchForm.value.lineageScope || 'lineage'
       })
       await loadQuota()
       await Promise.all([getData(), loadRelations()])

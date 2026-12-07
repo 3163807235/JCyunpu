@@ -107,6 +107,8 @@ declare namespace Api {
     /** 用户信息 */
     interface UserInfo {
       buttons: string[]
+      /** 平台运营权限码并集 · v3.1.11 */
+      permissions?: string[]
       roles: string[]
       userId: number
       userName: string
@@ -114,6 +116,21 @@ declare namespace Api {
       phone?: string
       avatar?: string
       nickName?: string
+      realName?: string
+      /** 1男 2女 */
+      sex?: string
+      address?: string
+      des?: string
+      createdAt?: string
+    }
+
+    interface ProfileParams {
+      realName: string
+      nickName: string
+      email?: string
+      sex: string
+      address?: string
+      des?: string
     }
   }
 
@@ -285,6 +302,98 @@ declare namespace Api {
 
     interface JoinParams {
       code: string
+    }
+  }
+
+  /** 本人认领 · 族员本人认领与自主维护设计说明 v0.1 */
+  namespace SelfProfile {
+    type Mode = 'maintenance' | 'revision'
+
+    interface PersonBrief {
+      id: number
+      nameWei: string
+      nameZi?: string
+      nameHao?: string
+      xingdi?: string
+      zibei?: string
+      gender: number
+      generation?: number
+      birthDate?: string
+      deathDate?: string
+      isAlive: number
+      nativePlace?: string
+      burialPlace?: string
+      biography?: string
+    }
+
+    interface ClaimItem {
+      id: number
+      userId: number
+      userLabel: string
+      personId: number
+      personName: string
+      generation?: number
+      note?: string
+      status: number
+      createdAt?: string
+    }
+
+    interface ChangeItem {
+      id: number
+      userId: number
+      userLabel: string
+      personId: number
+      personName: string
+      nameWei?: string
+      nameZi?: string
+      nameHao?: string
+      xingdi?: string
+      zibei?: string
+      gender?: number
+      isAlive?: number
+      birthDate?: string
+      deathDate?: string
+      nativePlace?: string
+      burialPlace?: string
+      biography?: string
+      status: number
+      createdAt?: string
+    }
+
+    interface Profile {
+      mode: Mode
+      bound: boolean
+      person: PersonBrief | null
+      pendingClaim: ClaimItem | null
+      pendingChange: ChangeItem | null
+    }
+
+    interface Candidate {
+      id: number
+      nameWei: string
+      generation?: number
+      gender: number
+    }
+
+    interface SaveResult {
+      mode: Mode
+      applied: boolean
+      pendingChangeId?: number
+    }
+
+    interface UpdateParams {
+      nameWei: string
+      nameZi: string
+      nameHao: string
+      gender: number
+      xingdi: string
+      zibei: string
+      isAlive: number
+      birthDate: string
+      deathDate: string
+      nativePlace: string
+      burialPlace: string
+      biography: string
     }
   }
 
@@ -685,6 +794,12 @@ declare namespace Api {
       isChangedSinceArchive?: 0 | 1 | 2 | 3
       /** 字辈存疑标记 */
       zibeiDoubt?: boolean
+      /** 认领账号手机号，未认领为空 */
+      contactPhone?: string
+      /** 认领人账号 ID（不是谱内人物编号） */
+      boundUserId?: number
+      /** 认领人账号昵称 */
+      boundNickname?: string
       createdAt: string
       updatedAt?: string
       deletedAt?: string | null
@@ -841,6 +956,31 @@ declare namespace Api {
       operator: string
       createdAt: string
     }
+
+    /** 逻辑冲突五维 · 产品 §1.4 */
+    type LogicConflictDimension = 'era' | 'gap' | 'duplicate' | 'relation' | 'zibei'
+    /** open=未处理 / acked=已确认 / doubt=存疑 */
+    type LogicConflictStatus = 'open' | 'acked' | 'doubt'
+
+    interface LogicConflictItem {
+      key: string
+      dimension: LogicConflictDimension
+      title: string
+      detail: string
+      status: LogicConflictStatus
+      personIds: number[]
+    }
+
+    interface LogicConflictList {
+      genealogyId: number
+      total: number
+      openCount: number
+      ackedCount: number
+      doubtCount: number
+      /** MVP 基础版恒为 false，不阻断终审 */
+      blocksFinalPass: boolean
+      items: LogicConflictItem[]
+    }
   }
 
   /** 排版定稿（Sprint 4） */
@@ -870,9 +1010,33 @@ declare namespace Api {
       bodySize: number
       headingSize: number
       punctEnable: boolean
+      /** 句读点颜色 #RRGGBB */
+      punctColor: string
       tocMaxLevel: 0 | 1
       compiler: string
       compileDate: string
+      tree: {
+        showRank: boolean
+        showInherit: boolean
+        spouseFormat: 'full' | 'surname'
+        gapX: number
+        gapY: number
+        mainSize: number
+        auxSize: number
+        /** 配偶列距姓名 */
+        spGap: number
+        padding: number
+      }
+      register: {
+        nameSize: number
+        bioSize: number
+        bioLineSpacing: number
+        nameFontWeight: 'normal' | 'bold'
+        /** 空=沿用章名字体 */
+        nameFontFamily: string
+        /** 空=沿用正文字体 */
+        bioFontFamily: string
+      }
     }
 
     interface PdfJob {
@@ -989,6 +1153,12 @@ declare namespace Api {
       paidAt?: string
       createdAt: string
       grantedQuota?: { person?: number; storageMb?: number }
+      /** 非 Mock 支付宝：page.pay 前置二维码 URL（弹窗 iframe） */
+      payQrUrl?: string
+      /** 非 Mock 支付宝：完整收银台 form HTML 兜底 */
+      payFormHtml?: string
+      /** Mock 即时入账 */
+      mockPaid?: boolean
     }
 
     interface QuotaTransactionItem {

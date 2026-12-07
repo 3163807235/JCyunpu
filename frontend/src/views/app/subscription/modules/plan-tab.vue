@@ -12,7 +12,7 @@
         <p class="mt-1 text-sm text-g-500">
           自动续费：{{ summary?.autoRenew ? '已开启' : '未开启' }}
         </p>
-        <div class="mt-4 flex flex-wrap gap-2">
+        <div class="mt-4 flex flex-nowrap items-center gap-2 whitespace-nowrap">
           <ElButton type="primary" v-ripple @click="emit('go-purchase')">
             {{ summary?.status === 'expired' ? '立即续费' : '升级 / 续费' }}
           </ElButton>

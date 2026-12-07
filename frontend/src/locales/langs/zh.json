@@ -148,8 +148,8 @@
   },
   "login": {
     "leftView": {
-      "title": "一款兼具设计美学与高效开发的后台系统",
-      "subTitle": "美观实用的界面，经过视觉优化，确保卓越的用户体验",
+      "title": "低门槛数字化修谱，世代永续续修",
+      "subTitle": "人丁实时管理与专业谱书编排，把纸质老谱变成可传承的数字家产",
       "backHome": "返回首页"
     },
     "title": "欢迎回来",
@@ -291,7 +291,11 @@
       "dashboard": "运营工作台",
       "users": "用户账号",
       "orders": "订单列表",
-      "audit": "审计日志"
+      "catalog": "商品配置",
+      "admins": "管理员",
+      "roles": "角色权限",
+      "audit": "审计日志",
+      "settings": "参数配置"
     },
     "genealogy": {
       "title": "族谱空间",
@@ -330,9 +334,9 @@
       "serverError": "500"
     },
     "system": {
-      "title": "系统管理",
-      "user": "用户管理",
-      "role": "角色管理",
+      "title": "脚手架配置(仅超管)",
+      "user": "模板用户",
+      "role": "模板角色",
       "userCenter": "个人中心",
       "menu": "菜单管理"
     }

@@ -60,6 +60,8 @@ Flyway 在应用启动时自动执行 `src/main/resources/db/migration`。
 
 ## 云服务器试跑（只上传 jar）
 
+> 改完功能后如何快速上云（半自动 / CI）见方案稿（**暂不执行**）：[`docs/家传云谱·云服务器快速发布方案_v0.1.md`](../docs/家传云谱·云服务器快速发布方案_v0.1.md)。
+
 **Spring Boot 不会自动读 jar 旁的 `.env`。** 本地 IDE / `source .env` 能跑，不等于 `java -jar` 能跑。
 
 ### 启动前检查清单

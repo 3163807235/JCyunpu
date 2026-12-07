@@ -53,15 +53,27 @@
         label: '总族谱数',
         icon: 'ri:book-2-line',
         value: s?.genealogyTotal ?? 0,
-        hint: `修谱项目 ${s?.projectTotal ?? 0}`,
-        onClick: () => props.onNavigate('/ops/users')
+        hint: `修谱项目 ${s?.projectTotal ?? 0}`
       },
       {
         label: '人物录入量',
         icon: 'ri:group-line',
         value: s?.personTotal ?? 0,
-        hint: '未含回收站',
-        onClick: () => props.onNavigate('/ops/users')
+        hint: '未含回收站'
+      },
+      {
+        label: '即将过期',
+        icon: 'ri:alarm-warning-line',
+        value: s?.expireSoonCount ?? 0,
+        hint: '7 天内到期 · 点击筛选',
+        onClick: () => props.onNavigate('/ops/users?alert=expireSoon')
+      },
+      {
+        label: '额度耗尽',
+        icon: 'ri:error-warning-line',
+        value: s?.quotaExhaustedCount ?? 0,
+        hint: '人物额度用尽 · 点击筛选',
+        onClick: () => props.onNavigate('/ops/users?alert=quotaExhausted')
       },
       {
         label: '附件存储',

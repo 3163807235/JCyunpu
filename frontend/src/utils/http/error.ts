@@ -144,8 +144,11 @@ export function handleError(error: AxiosError<ErrorResponse>): never {
   // 优先业务 msg；空 500 多为代理连不上后端
   let message = bodyMsg || error.message || $t('httpMsg.requestFailed')
   if (!bodyMsg && statusCode) {
+    // 无业务 msg 的 500：多为反代连不上后端或空响应体
+    const raw = body as unknown
+    const emptyBody = raw == null || raw === ''
     message =
-      statusCode === ApiStatus.internalServerError && (body === '' || body == null)
+      statusCode === ApiStatus.internalServerError && emptyBody
         ? '寻根服务无响应，请确认后端已启动（/api/public）'
         : getErrorMessage(statusCode)
   }

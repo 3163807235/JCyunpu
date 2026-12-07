@@ -20,19 +20,26 @@ import com.jcyunpu.project.service.ProjectService;
 import com.jcyunpu.quota.service.QuotaService;
 import com.jcyunpu.relationship.entity.Relationship;
 import com.jcyunpu.relationship.mapper.RelationshipMapper;
+import com.jcyunpu.relationship.service.RelationshipService;
+import com.jcyunpu.selfprofile.entity.PersonBinding;
+import com.jcyunpu.selfprofile.mapper.PersonBindingMapper;
+import com.jcyunpu.selfprofile.service.KinshipScopeService;
+import com.jcyunpu.user.entity.UserAccount;
+import com.jcyunpu.user.mapper.UserAccountMapper;
+import org.springframework.context.annotation.Lazy;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 @Service
-@RequiredArgsConstructor
 public class PersonService {
 
   private static final Set<String> PARENT_RELS =
@@ -45,6 +52,35 @@ public class PersonService {
   private final QuotaService quotaService;
   private final EditLockService editLockService;
   private final ProjectService projectService;
+  private final KinshipScopeService kinshipScopeService;
+  private final PersonBindingMapper bindingMapper;
+  private final UserAccountMapper userAccountMapper;
+  private final RelationshipService relationshipService;
+
+  public PersonService(
+      PersonMapper personMapper,
+      RelationshipMapper relationshipMapper,
+      GenealogyMapper genealogyMapper,
+      GenealogyAccessService accessService,
+      QuotaService quotaService,
+      EditLockService editLockService,
+      ProjectService projectService,
+      KinshipScopeService kinshipScopeService,
+      PersonBindingMapper bindingMapper,
+      UserAccountMapper userAccountMapper,
+      @Lazy RelationshipService relationshipService) {
+    this.personMapper = personMapper;
+    this.relationshipMapper = relationshipMapper;
+    this.genealogyMapper = genealogyMapper;
+    this.accessService = accessService;
+    this.quotaService = quotaService;
+    this.editLockService = editLockService;
+    this.projectService = projectService;
+    this.kinshipScopeService = kinshipScopeService;
+    this.bindingMapper = bindingMapper;
+    this.userAccountMapper = userAccountMapper;
+    this.relationshipService = relationshipService;
+  }
 
   public GenerationConfigResponse getGenerationConfig(Long genealogyId) {
     Long userId = requireUserId();
@@ -81,15 +117,19 @@ public class PersonService {
       String scope,
       String lineageScope) {
     Long userId = requireUserId();
-    accessService.requireActiveAccessible(genealogyId, userId);
+    Genealogy g = accessService.requireActiveAccessible(genealogyId, userId);
+    Set<Long> window = kinshipScopeService.memberWindow(g, userId);
     boolean trash = "trash".equalsIgnoreCase(scope);
+    if (window != null && (trash || window.isEmpty())) {
+      return new PageResult<>(current, size, 0, List.of());
+    }
     if (trash) {
       List<Person> trashRows = personMapper.selectTrashByGenealogy(genealogyId);
       long total = trashRows.size();
       long from = Math.max(0, (current - 1) * size);
       List<PersonItemResponse> page =
           trashRows.stream().skip(from).limit(size).map(this::toResponse).toList();
-      return new PageResult<>(current, size, total, page);
+      return new PageResult<>(current, size, total, withClaimer(genealogyId, page));
     }
 
     LambdaQueryWrapper<Person> q =
@@ -106,6 +146,9 @@ public class PersonService {
     }
     if (isAlive != null) {
       q.eq(Person::getIsAlive, isAlive);
+    }
+    if (window != null) {
+      q.in(Person::getId, window);
     }
     if (StringUtils.hasText(keyword)) {
       String kw = keyword.trim();
@@ -139,7 +182,7 @@ public class PersonService {
       long from = Math.max(0, (current - 1) * size);
       List<PersonItemResponse> page =
           filtered.stream().skip(from).limit(size).map(this::toResponse).toList();
-      return new PageResult<>(current, size, total, page);
+      return new PageResult<>(current, size, total, withClaimer(genealogyId, page));
     }
 
     Page<Person> page = personMapper.selectPage(new Page<>(current, size), q);
@@ -147,14 +190,76 @@ public class PersonService {
         page.getCurrent(),
         page.getSize(),
         page.getTotal(),
-        page.getRecords().stream().map(this::toResponse).toList());
+        withClaimer(
+            genealogyId, page.getRecords().stream().map(this::toResponse).toList()));
   }
 
   public PersonItemResponse detail(Long genealogyId, Long personId) {
     Long userId = requireUserId();
-    accessService.requireActiveAccessible(genealogyId, userId);
+    Genealogy g = accessService.requireActiveAccessible(genealogyId, userId);
+    kinshipScopeService.assertVisible(g, userId, personId);
     Person p = requirePerson(genealogyId, personId, false);
-    return toResponse(p);
+    return withClaimer(genealogyId, List.of(toResponse(p))).get(0);
+  }
+
+  /**
+   * 结构树顶端（尚无父系边）向上新建父亲。
+   * 当前为第 1 世时，本人及子孙世代各 +1，新父为第 1 世。
+   */
+  @Transactional
+  public PersonItemResponse addFatherAbove(
+      Long genealogyId, Long childId, PersonFormRequest req) {
+    Long userId = requireUserId();
+    accessService.requireActiveWritable(genealogyId, userId);
+    Person child = requirePerson(genealogyId, childId, false);
+    if (relationshipService.hasFatherLink(genealogyId, childId)) {
+      throw new BizException(24011, "仅结构树最顶端（尚无父系边）的人物可向上添加父亲");
+    }
+    if (req.getGender() != null && req.getGender() == 2) {
+      throw new BizException(24012, "生父不能为女性");
+    }
+    if (req.getGender() == null) {
+      req.setGender(1);
+    }
+    if (req.getPrivacyLevel() == null) {
+      req.setPrivacyLevel(1);
+    }
+    if (req.getIsAlive() == null) {
+      req.setIsAlive(0);
+    }
+    int childGen = child.getGeneration() == null ? 1 : child.getGeneration();
+    if (childGen <= 1) {
+      bumpSelfAndDescendants(genealogyId, childId, userId);
+      child = requirePerson(genealogyId, childId, false);
+      childGen = child.getGeneration() == null ? 2 : child.getGeneration();
+    }
+    req.setGeneration(Math.max(1, childGen - 1));
+    PersonItemResponse father = create(genealogyId, req);
+    relationshipService.setFather(genealogyId, childId, father.getId(), "顶端向上添加父亲");
+    return withClaimer(genealogyId, List.of(father)).get(0);
+  }
+
+  private void bumpSelfAndDescendants(Long genealogyId, Long rootId, Long userId) {
+    Set<Long> ids = relationshipService.collectSelfAndDescendantIds(genealogyId, rootId);
+    LocalDateTime now = LocalDateTime.now();
+    for (Long id : ids) {
+      Person p = personMapper.selectById(id);
+      if (p == null || !genealogyId.equals(p.getGenealogyId())) {
+        continue;
+      }
+      if (p.getIsDeleted() != null && p.getIsDeleted() == 1) {
+        continue;
+      }
+      int g = p.getGeneration() == null ? 1 : p.getGeneration();
+      p.setGeneration(Math.min(99, g + 1));
+      if (p.getIsChangedSinceArchive() == null || p.getIsChangedSinceArchive() == 0) {
+        p.setIsChangedSinceArchive(2);
+      }
+      p.setUpdatedBy(userId);
+      p.setUpdatedAt(now);
+      personMapper.updateById(p);
+    }
+    projectService.onLivePersonChanged(genealogyId);
   }
 
   @Transactional
@@ -212,54 +317,29 @@ public class PersonService {
     Long userId = requireUserId();
     accessService.requireActiveWritable(genealogyId, userId);
     Person p = requirePerson(genealogyId, personId, false);
-    assertNoActiveRelations(genealogyId, personId);
+    assertNoActiveChildren(genealogyId, personId);
     LocalDateTime now = LocalDateTime.now();
+    // 无子女时父/配偶等边随人物一并软删（§3.4 v3.1.9）
+    relationshipService.softDeleteAllInvolving(genealogyId, personId, userId, now);
     if (personMapper.softDeleteById(p.getId(), now, userId, now) != 1) {
       throw new BizException(23007, "删除人物失败，请重试");
     }
   }
 
   /**
-   * 删除门禁 · 产品 §3.4：有子女、配偶或其他亲属关联时禁止进回收站。
-   * 须先解除全部关联，节点孤立后方可删除。
+   * 删除门禁 · 产品 §3.4（v3.1.9）：仅有子节点时禁止进回收站。
    */
-  private void assertNoActiveRelations(Long genealogyId, Long personId) {
-    List<Relationship> linked =
-        relationshipMapper.selectList(
+  private void assertNoActiveChildren(Long genealogyId, Long personId) {
+    Long childCount =
+        relationshipMapper.selectCount(
             new LambdaQueryWrapper<Relationship>()
                 .eq(Relationship::getGenealogyId, genealogyId)
                 .eq(Relationship::getIsDeleted, 0)
-                .and(
-                    w ->
-                        w.eq(Relationship::getFromPersonId, personId)
-                            .or()
-                            .eq(Relationship::getToPersonId, personId)));
-    if (linked.isEmpty()) {
-      return;
-    }
-    boolean hasChildren =
-        linked.stream()
-            .anyMatch(
-                r ->
-                    personId.equals(r.getToPersonId())
-                        && r.getRelType() != null
-                        && PARENT_RELS.contains(r.getRelType()));
-    boolean hasSpouse =
-        linked.stream()
-            .anyMatch(
-                r ->
-                    r.getRelType() != null
-                        && ("spouse".equals(r.getRelType()) || "zhuixu".equals(r.getRelType())));
-    if (hasChildren && hasSpouse) {
-      throw new BizException(23008, "该人物尚有子女与配偶信息，请先解除全部关联后再删除");
-    }
-    if (hasChildren) {
+                .eq(Relationship::getToPersonId, personId)
+                .in(Relationship::getRelType, PARENT_RELS));
+    if (childCount != null && childCount > 0) {
       throw new BizException(23008, "该人物尚有子女节点，无法删除；请先处理子节点");
     }
-    if (hasSpouse) {
-      throw new BizException(23008, "该人物尚有配偶辅助信息，无法删除；请先解除配偶关联");
-    }
-    throw new BizException(23008, "该人物仍有亲属关联，请先解除全部关联后再删除");
   }
 
   @Transactional
@@ -409,6 +489,52 @@ public class PersonService {
       return false;
     }
     return p.getGender() == null || p.getGender() != 1;
+  }
+
+  private List<PersonItemResponse> withClaimer(Long genealogyId, List<PersonItemResponse> rows) {
+    if (rows == null || rows.isEmpty()) {
+      return rows;
+    }
+    Set<Long> personIds =
+        rows.stream().map(PersonItemResponse::getId).collect(Collectors.toSet());
+    List<PersonBinding> bindings =
+        bindingMapper.selectList(
+            new LambdaQueryWrapper<PersonBinding>()
+                .eq(PersonBinding::getGenealogyId, genealogyId)
+                .in(PersonBinding::getPersonId, personIds));
+    if (bindings.isEmpty()) {
+      return rows;
+    }
+    Set<Long> userIds =
+        bindings.stream().map(PersonBinding::getUserId).collect(Collectors.toSet());
+    Map<Long, UserAccount> users = new HashMap<>();
+    if (!userIds.isEmpty()) {
+      userAccountMapper
+          .selectList(new LambdaQueryWrapper<UserAccount>().in(UserAccount::getId, userIds))
+          .forEach(u -> users.put(u.getId(), u));
+    }
+    Map<Long, PersonBinding> byPerson = new HashMap<>();
+    for (PersonBinding b : bindings) {
+      byPerson.putIfAbsent(b.getPersonId(), b);
+    }
+    for (PersonItemResponse row : rows) {
+      PersonBinding b = byPerson.get(row.getId());
+      if (b == null) {
+        continue;
+      }
+      row.setBoundUserId(b.getUserId());
+      UserAccount u = users.get(b.getUserId());
+      if (u == null) {
+        continue;
+      }
+      String nick =
+          StringUtils.hasText(u.getNickname())
+              ? u.getNickname()
+              : (u.getRealName() == null ? "" : u.getRealName());
+      row.setBoundNickname(nick);
+      row.setContactPhone(u.getPhone());
+    }
+    return rows;
   }
 
   private PersonItemResponse toResponse(Person p) {

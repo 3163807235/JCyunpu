@@ -53,8 +53,14 @@ export const handleMenuJump = (item: AppRouteRecord, jumpToFirst: boolean = fals
 
   const firstChild = findFirstLeafMenu(item.children)
 
-  // 如果子菜单都不可见，则回退到父级页面自身。
+  // 子菜单都不可见：目录型（Layout）勿再 push 自身，避免套娃空白页
   if (!firstChild) {
+    if (item.component === '/index/index' || item.redirect) {
+      if (typeof item.redirect === 'string' && item.redirect) {
+        return router.push(item.redirect)
+      }
+      return
+    }
     return router.push(item.path)
   }
 

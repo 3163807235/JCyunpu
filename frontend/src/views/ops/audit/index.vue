@@ -80,6 +80,9 @@
         options: [
           { label: '冻结用户', value: 'user.freeze' },
           { label: '解冻用户', value: 'user.unfreeze' },
+          { label: '用户备注', value: 'user.remark' },
+          { label: '订单备注', value: 'order.remark' },
+          { label: '订单退款', value: 'order.refund' },
           { label: '初始化', value: 'ops.bootstrap' }
         ]
       }

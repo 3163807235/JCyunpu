@@ -117,14 +117,25 @@
     }
   ]
 
-  const pathOf = (action: string) => {
-    if (action === 'orders') return '/ops/orders'
-    if (action === 'audit') return '/ops/audit'
-    return '/ops/users'
-  }
-
   const goRisk = (row: OpsDashboardRiskItem) => {
-    props.onNavigate(pathOf(row.action))
+    if (row.action === 'orders') {
+      props.onNavigate('/ops/orders')
+      return
+    }
+    if (row.action === 'audit') {
+      props.onNavigate('/ops/audit')
+      return
+    }
+    // 用户风险：按标题下钻到预警筛选
+    if (row.title.includes('额度')) {
+      props.onNavigate('/ops/users?alert=quotaExhausted')
+      return
+    }
+    if (row.title.includes('过期')) {
+      props.onNavigate('/ops/users?alert=expireSoon')
+      return
+    }
+    props.onNavigate('/ops/users')
   }
 
   const iconOf = (level: string) => {

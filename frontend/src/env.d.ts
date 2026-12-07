@@ -41,6 +41,8 @@ interface ImportMeta {
 
 declare module 'nprogress'
 
+declare module '@wangeditor/editor-for-vue'
+
 declare module 'crypto-js'
 
 declare module 'vue-img-cutter'

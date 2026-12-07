@@ -1,8 +1,8 @@
 import { AppRouteRecord } from '@/types/router'
 
 /**
- * 模板「系统管理」残留页（用户/角色/菜单 Mock）。
- * 产品 §2.3 运营最小集走 /ops；此处仅保留给 R_SUPER，避免运营误进 Mock 用户表。
+ * 脚手架模板配置（用户/角色/菜单 Mock），非产品运营后台。
+ * 日常运维请用 /ops（§2.3 最小集）。仅 R_SUPER 可见，避免运营误进。
  */
 export const systemRoutes: AppRouteRecord = {
   path: '/system',
@@ -10,7 +10,7 @@ export const systemRoutes: AppRouteRecord = {
   component: '/index/index',
   meta: {
     title: 'menus.system.title',
-    icon: 'ri:settings-3-line',
+    icon: 'ri:tools-line',
     roles: ['R_SUPER']
   },
   children: [

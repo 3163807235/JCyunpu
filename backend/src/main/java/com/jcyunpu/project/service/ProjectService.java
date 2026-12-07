@@ -6,6 +6,8 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jcyunpu.archive.entity.VersionSnapshot;
+import com.jcyunpu.archive.mapper.VersionSnapshotMapper;
 import com.jcyunpu.chapter.service.ChapterService;
 import com.jcyunpu.common.context.UserContext;
 import com.jcyunpu.common.exception.BizException;
@@ -16,6 +18,8 @@ import com.jcyunpu.person.entity.Person;
 import com.jcyunpu.person.mapper.PersonMapper;
 import com.jcyunpu.project.dto.LayoutVolumeConfigRequest;
 import com.jcyunpu.project.dto.LayoutVolumeConfigResponse;
+import com.jcyunpu.project.dto.VolumeRegisterConfig;
+import com.jcyunpu.project.dto.VolumeTreeConfig;
 import com.jcyunpu.project.dto.ProjectEditorSeat;
 import com.jcyunpu.project.dto.ProjectInfoResponse;
 import com.jcyunpu.project.dto.ProjectItemResponse;
@@ -40,6 +44,7 @@ import org.springframework.util.StringUtils;
 public class ProjectService {
 
   private final ProjectMapper projectMapper;
+  private final VersionSnapshotMapper snapshotMapper;
   private final PersonMapper personMapper;
   private final GenealogyAccessService accessService;
   private final ChapterService chapterService;
@@ -149,7 +154,7 @@ public class ProjectService {
   public ProjectItemResponse updateStage(Long genealogyId, int targetStage) {
     Long userId = requireUserId();
     Genealogy g = accessService.requireOwned(genealogyId, userId);
-    Project p = requireActiveInitialized(genealogyId);
+    Project p = requireStageProject(genealogyId);
     int from = p.getCurrentStage() == null ? 1 : p.getCurrentStage();
     if (from == targetStage) {
       return toItem(p);
@@ -188,7 +193,7 @@ public class ProjectService {
     Long userId = requireUserId();
     accessService.requireOwned(genealogyId, userId);
     Project p = requireProject(genealogyId, projectId);
-    if (p.getArchivedAt() != null || (p.getCurrentStage() != null && p.getCurrentStage() >= 5)) {
+    if (hasPublishedSnapshot(p.getId())) {
       throw new BizException(24003, "发布归档后不可回退，请新建续修");
     }
     int from = p.getCurrentStage() == null ? 1 : p.getCurrentStage();
@@ -233,15 +238,23 @@ public class ProjectService {
     Long userId = requireUserId();
     Genealogy g = accessService.requireOwned(genealogyId, userId);
     Project p = requireProject(genealogyId, projectId);
-    if (p.getArchivedAt() != null) {
+    if (p.getArchivedAt() != null && hasPublishedSnapshot(p.getId())) {
       return p;
     }
     int from = p.getCurrentStage() == null ? 1 : p.getCurrentStage();
-    if (from != 4) {
+    if (from == 4) {
+      assertCanAdvance(g, p, 4, 5);
+      applyAdvance(g, p, 4, 5);
+    } else if (from != 5) {
       throw new BizException(24015, "请先推进至智能排版并锁定版式后再归档");
+    } else {
+      assertCanAdvance(g, p, 4, 5);
     }
-    assertCanAdvance(g, p, 4, 5);
-    applyAdvance(g, p, 4, 5);
+    LocalDateTime now = LocalDateTime.now();
+    p.setArchivedAt(now);
+    p.setCurrentStage(5);
+    p.setUpdatedAt(now);
+    projectMapper.updateById(p);
     return p;
   }
 
@@ -388,9 +401,6 @@ public class ProjectService {
     if (to == 3) {
       p.setLayoutDirty(0);
     }
-    if (to == 5) {
-      p.setArchivedAt(now);
-    }
     p.setCurrentStage(to);
     p.setUpdatedAt(now);
     projectMapper.updateById(p);
@@ -401,6 +411,11 @@ public class ProjectService {
 
   private void applyRollback(Project p, int from, int to) {
     LocalDateTime now = LocalDateTime.now();
+    if (from == 5) {
+      // 进入发布归档页时尚未执行发布；回退排版须清掉提前写下的归档时间。
+      // 全局 NOT_NULL 策略下 updateById 不会把 null 写入 SET，须单独置空。
+      p.setArchivedAt(null);
+    }
     if (from == 4) {
       // 回退排版：解锁版式、重置定稿与终审
       p.setFinalizedAt(null);
@@ -412,6 +427,13 @@ public class ProjectService {
     p.setCurrentStage(to);
     p.setUpdatedAt(now);
     projectMapper.updateById(p);
+    if (from == 5) {
+      projectMapper.update(
+          null,
+          new LambdaUpdateWrapper<Project>()
+              .eq(Project::getId, p.getId())
+              .setSql("archived_at = null"));
+    }
   }
 
   private void markAllPersonsReviewed(Long genealogyId) {
@@ -474,12 +496,28 @@ public class ProjectService {
     return Collections.emptyList();
   }
 
-  private Project requireActiveInitialized(Long genealogyId) {
+  /** 流程推进/回退用：优先未归档项目；仅有已进入归档页、尚未发布快照的项目时也允许操作 */
+  private Project requireStageProject(Long genealogyId) {
     Project p = findActive(genealogyId);
+    if (p == null) {
+      p = findCurrentForDisplay(genealogyId);
+    }
     if (p == null || !isInitialized(p)) {
       throw new BizException(24011, "请先创建修谱项目");
     }
     return p;
+  }
+
+  private boolean hasPublishedSnapshot(Long projectId) {
+    if (projectId == null) {
+      return false;
+    }
+    Long count =
+        snapshotMapper.selectCount(
+            new LambdaQueryWrapper<VersionSnapshot>()
+                .eq(VersionSnapshot::getProjectId, projectId)
+                .eq(VersionSnapshot::getIsArchived, 1));
+    return count != null && count > 0;
   }
 
   private Project requireProject(Long genealogyId, Long projectId) {
@@ -649,10 +687,38 @@ public class ProjectService {
         .bodySize(18.67)
         .headingSize(34.67)
         .punctEnable(true)
+        .punctColor("#1a1208")
         .tocMaxLevel(1)
         .compiler("")
         .compileDate("")
+        .tree(defaultTreeConfig())
+        .register(defaultRegisterConfig())
         .build();
+  }
+
+  private static VolumeTreeConfig defaultTreeConfig() {
+    VolumeTreeConfig tree = new VolumeTreeConfig();
+    tree.setShowRank(true);
+    tree.setShowInherit(true);
+    tree.setSpouseFormat("full");
+    tree.setGapX(26d);
+    tree.setGapY(67d);
+    tree.setMainSize(12d);
+    tree.setAuxSize(8d);
+    tree.setSpGap(8);
+    tree.setPadding(40);
+    return tree;
+  }
+
+  private static VolumeRegisterConfig defaultRegisterConfig() {
+    VolumeRegisterConfig register = new VolumeRegisterConfig();
+    register.setNameSize(28d);
+    register.setBioSize(14d);
+    register.setBioLineSpacing(1.15d);
+    register.setNameFontWeight("bold");
+    register.setNameFontFamily("");
+    register.setBioFontFamily("");
+    return register;
   }
 
   private LayoutVolumeConfigResponse normalizeVolume(LayoutVolumeConfigRequest req) {
@@ -702,13 +768,59 @@ public class ProjectService {
         .sewingHoles(clampInt(req.getSewingHoles(), 3, 12, d.getSewingHoles()))
         .bodyFontFamily(sanitizeFontFamily(req.getBodyFontFamily(), d.getBodyFontFamily()))
         .titleFontFamily(sanitizeFontFamily(req.getTitleFontFamily(), d.getTitleFontFamily()))
-        .bodySize(clampDouble(req.getBodySize(), 12, 28, d.getBodySize()))
+        .bodySize(clampDouble(req.getBodySize(), 12, 40, d.getBodySize()))
         .headingSize(clampDouble(req.getHeadingSize(), 20, 48, d.getHeadingSize()))
         .punctEnable(req.getPunctEnable() == null ? d.getPunctEnable() : req.getPunctEnable())
+        .punctColor(sanitizeHexColor(req.getPunctColor(), d.getPunctColor()))
         .tocMaxLevel(toc)
         .compiler(compiler)
         .compileDate(compileDate)
+        .tree(normalizeTree(req.getTree(), d.getTree()))
+        .register(normalizeRegister(req.getRegister(), d.getRegister()))
         .build();
+  }
+
+  private static VolumeTreeConfig normalizeTree(VolumeTreeConfig raw, VolumeTreeConfig d) {
+    VolumeTreeConfig out = new VolumeTreeConfig();
+    out.setShowRank(raw == null || raw.getShowRank() == null ? d.getShowRank() : raw.getShowRank());
+    out.setShowInherit(
+        raw == null || raw.getShowInherit() == null ? d.getShowInherit() : raw.getShowInherit());
+    String spouse = raw == null || raw.getSpouseFormat() == null ? "" : raw.getSpouseFormat().trim();
+    out.setSpouseFormat("surname".equals(spouse) ? "surname" : "full");
+    out.setGapX(clampDouble(raw == null ? null : raw.getGapX(), 8, 80, d.getGapX()));
+    out.setGapY(clampDouble(raw == null ? null : raw.getGapY(), 40, 140, d.getGapY()));
+    out.setMainSize(clampDouble(raw == null ? null : raw.getMainSize(), 8, 28, d.getMainSize()));
+    out.setAuxSize(clampDouble(raw == null ? null : raw.getAuxSize(), 6, 25, d.getAuxSize()));
+    out.setSpGap(clampInt(raw == null ? null : raw.getSpGap(), 0, 36, d.getSpGap()));
+    out.setPadding(clampInt(raw == null ? null : raw.getPadding(), 0, 120, d.getPadding()));
+    return out;
+  }
+
+  private static VolumeRegisterConfig normalizeRegister(
+      VolumeRegisterConfig raw, VolumeRegisterConfig d) {
+    VolumeRegisterConfig out = new VolumeRegisterConfig();
+    out.setNameSize(clampDouble(raw == null ? null : raw.getNameSize(), 16, 48, d.getNameSize()));
+    out.setBioSize(clampDouble(raw == null ? null : raw.getBioSize(), 10, 24, d.getBioSize()));
+    out.setBioLineSpacing(
+        clampDouble(raw == null ? null : raw.getBioLineSpacing(), 1, 2, d.getBioLineSpacing()));
+    String weight = raw == null || raw.getNameFontWeight() == null ? "" : raw.getNameFontWeight().trim();
+    out.setNameFontWeight("normal".equals(weight) ? "normal" : "bold");
+    out.setNameFontFamily(
+        sanitizeFontFamily(raw == null ? "" : raw.getNameFontFamily(), d.getNameFontFamily()));
+    out.setBioFontFamily(
+        sanitizeFontFamily(raw == null ? "" : raw.getBioFontFamily(), d.getBioFontFamily()));
+    return out;
+  }
+
+  private static String sanitizeHexColor(String raw, String fallback) {
+    if (raw == null) {
+      return fallback == null ? "#1a1208" : fallback;
+    }
+    String s = raw.trim();
+    if (s.matches("#[0-9a-fA-F]{6}")) {
+      return s.toLowerCase();
+    }
+    return fallback == null ? "#1a1208" : fallback;
   }
 
   /**

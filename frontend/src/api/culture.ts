@@ -1,77 +1,86 @@
-import { isMockEnabled } from '@/mock/auth'
-import {
-  EVENT_TYPE_LABELS,
-  RULE_CATEGORY_LABELS,
-  mockCreateFamilyEvent,
-  mockCreateFamilyRule,
-  mockDeleteFamilyEvent,
-  mockDeleteFamilyRule,
-  mockListFamilyEvents,
-  mockListFamilyRules,
-  mockReorderFamilyRules,
-  mockUpdateFamilyEvent,
-  mockUpdateFamilyRule
-} from '@/mock/culture'
+import request from '@/utils/http'
+import { EVENT_TYPE_LABELS, RULE_CATEGORY_LABELS } from '@/constants/culture'
 
 export { RULE_CATEGORY_LABELS, EVENT_TYPE_LABELS }
 
+/** 家规家训 / 大事记 · OpenAPI §7（真实后端） */
+
 export function fetchFamilyRuleList(genealogyId: number) {
-  if (isMockEnabled()) return mockListFamilyRules(genealogyId)
-  throw new Error('家规家训列表接口尚未对接后端')
+  return request.get<Api.FamilyRule.Item[]>({
+    url: `/api/genealogy/${genealogyId}/family-rules`
+  })
 }
 
 export function fetchCreateFamilyRule(
   genealogyId: number,
   params: Api.FamilyRule.FormParams,
-  userId: number
+  _userId?: number
 ) {
-  if (isMockEnabled()) return mockCreateFamilyRule(genealogyId, params, userId)
-  throw new Error('新增家规家训接口尚未对接后端')
+  return request.post<Api.FamilyRule.Item>({
+    url: `/api/genealogy/${genealogyId}/family-rules`,
+    params
+  })
 }
 
 export function fetchUpdateFamilyRule(
   id: number,
   params: Partial<Api.FamilyRule.FormParams>,
-  userId: number
+  _userId?: number
 ) {
-  if (isMockEnabled()) return mockUpdateFamilyRule(id, params, userId)
-  throw new Error('更新家规家训接口尚未对接后端')
+  return request.put<Api.FamilyRule.Item>({
+    url: `/api/family-rules/${id}`,
+    params
+  })
 }
 
-export function fetchDeleteFamilyRule(id: number, userId: number) {
-  if (isMockEnabled()) return mockDeleteFamilyRule(id, userId)
-  throw new Error('删除家规家训接口尚未对接后端')
+export function fetchDeleteFamilyRule(id: number, _userId?: number) {
+  return request.del<void>({
+    url: `/api/family-rules/${id}`
+  })
 }
 
 export function fetchReorderFamilyRules(genealogyId: number, orderedIds: number[]) {
-  if (isMockEnabled()) return mockReorderFamilyRules(genealogyId, orderedIds)
-  throw new Error('排序家规家训接口尚未对接后端')
+  return request.post<Api.FamilyRule.Item[]>({
+    url: `/api/genealogy/${genealogyId}/family-rules/reorder`,
+    params: { orderedIds }
+  })
 }
 
 export function fetchFamilyEventList(params: Api.FamilyEvent.ListParams) {
-  if (isMockEnabled()) return mockListFamilyEvents(params)
-  throw new Error('大事记列表接口尚未对接后端')
+  const { genealogyId, eventType, keyword } = params
+  return request.get<Api.FamilyEvent.Item[]>({
+    url: `/api/genealogy/${genealogyId}/family-events`,
+    params: {
+      ...(eventType ? { eventType } : {}),
+      ...(keyword ? { keyword } : {})
+    }
+  })
 }
 
 export function fetchCreateFamilyEvent(
   genealogyId: number,
   params: Api.FamilyEvent.FormParams,
-  userId: number
+  _userId?: number
 ) {
-  if (isMockEnabled()) return mockCreateFamilyEvent(genealogyId, params, userId)
-  throw new Error('新增大事记接口尚未对接后端')
+  return request.post<Api.FamilyEvent.Item>({
+    url: `/api/genealogy/${genealogyId}/family-events`,
+    params
+  })
 }
 
 export function fetchUpdateFamilyEvent(
   id: number,
   params: Partial<Api.FamilyEvent.FormParams>,
-  userId: number
+  _userId?: number
 ) {
-  if (isMockEnabled()) return mockUpdateFamilyEvent(id, params, userId)
-  throw new Error('更新大事记接口尚未对接后端')
+  return request.put<Api.FamilyEvent.Item>({
+    url: `/api/family-events/${id}`,
+    params
+  })
 }
 
-export function fetchDeleteFamilyEvent(id: number, userId: number) {
-  if (isMockEnabled()) return mockDeleteFamilyEvent(id, userId)
-  throw new Error('删除大事记接口尚未对接后端')
+export function fetchDeleteFamilyEvent(id: number, _userId?: number) {
+  return request.del<void>({
+    url: `/api/family-events/${id}`
+  })
 }

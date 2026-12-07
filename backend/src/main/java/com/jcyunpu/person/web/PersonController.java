@@ -5,7 +5,10 @@ import com.jcyunpu.common.api.PageResult;
 import com.jcyunpu.person.dto.GenerationConfigRequest;
 import com.jcyunpu.person.dto.GenerationConfigResponse;
 import com.jcyunpu.person.dto.PersonFormRequest;
+import com.jcyunpu.person.dto.PersonImportRequest;
+import com.jcyunpu.person.dto.PersonImportResultResponse;
 import com.jcyunpu.person.dto.PersonItemResponse;
+import com.jcyunpu.person.service.PersonImportService;
 import com.jcyunpu.person.service.PersonService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class PersonController {
 
   private final PersonService personService;
+  private final PersonImportService personImportService;
 
   @GetMapping("/generation-config")
   public ApiResponse<GenerationConfigResponse> getGenerationConfig(
@@ -70,10 +74,29 @@ public class PersonController {
     return ApiResponse.ok(personService.create(genealogyId, req));
   }
 
+  /**
+   * 人物批量导入（同步 MVP）· 产品 §1.10.1 / OpenAPI §5。
+   * 请求体为前端解析后的行数据；部分成功不整单回滚。
+   */
+  @PostMapping("/persons/import")
+  public ApiResponse<PersonImportResultResponse> importPersons(
+      @PathVariable Long genealogyId, @RequestBody PersonImportRequest req) {
+    return ApiResponse.ok(personImportService.importPersons(genealogyId, req));
+  }
+
   @GetMapping("/persons/{personId}")
   public ApiResponse<PersonItemResponse> detail(
       @PathVariable Long genealogyId, @PathVariable Long personId) {
     return ApiResponse.ok(personService.detail(genealogyId, personId));
+  }
+
+  /** 顶端人物向上新建父亲 · 产品 §3.4 人员列表 */
+  @PostMapping("/persons/{personId}/father-above")
+  public ApiResponse<PersonItemResponse> addFatherAbove(
+      @PathVariable Long genealogyId,
+      @PathVariable Long personId,
+      @Valid @RequestBody PersonFormRequest req) {
+    return ApiResponse.ok(personService.addFatherAbove(genealogyId, personId, req));
   }
 
   @PutMapping("/persons/{personId}")

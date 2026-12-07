@@ -27,7 +27,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in pricingPage.compareRows" :key="row.name">
+              <tr v-for="row in compareRows" :key="row.name">
                 <td>{{ row.name }}</td>
                 <td>{{ row.trial }}</td>
                 <td>{{ row.basic }}</td>
@@ -72,9 +72,41 @@
 </template>
 
 <script setup lang="ts">
+  import { fetchPublicPlans } from '@/api/explore'
+  import { findPublicPlan, formatComparePrice } from '@/utils/catalog-price'
   import LandingShell from '../components/LandingShell.vue'
   import LandingPricing from '../components/LandingPricing.vue'
   import { pricingPage } from '../copy'
 
   defineOptions({ name: 'LandingPricingPage' })
+
+  const livePlans = ref<Api.Subscription.PlanOption[]>([])
+
+  type CompareRow = { name: string; trial: string; basic: string; pro: string }
+
+  const compareRows = computed(() => {
+    const rows: CompareRow[] = pricingPage.compareRows.map((r) => ({
+      name: r.name,
+      trial: r.trial,
+      basic: r.basic,
+      pro: r.pro
+    }))
+    const priceRow = rows.find((r) => r.name === '价格')
+    if (!priceRow || !livePlans.value.length) return rows
+    const trial = findPublicPlan(livePlans.value, 'trial')
+    const basic = findPublicPlan(livePlans.value, 'basic')
+    const pro = findPublicPlan(livePlans.value, 'professional')
+    if (trial) priceRow.trial = formatComparePrice(trial.price, trial.durationDays || 30)
+    if (basic) priceRow.basic = formatComparePrice(basic.price, basic.durationDays || 365)
+    if (pro) priceRow.pro = formatComparePrice(pro.price, pro.durationDays || 365)
+    return rows
+  })
+
+  onMounted(async () => {
+    try {
+      livePlans.value = (await fetchPublicPlans()) || []
+    } catch {
+      livePlans.value = []
+    }
+  })
 </script>

@@ -14,26 +14,24 @@
       </div>
     </div>
 
-    <RouterView v-if="isRefresh" v-slot="{ Component, route }" :style="contentStyle">
-      <!-- 缓存路由动画 -->
+    <RouterView v-if="isRefresh" v-slot="{ Component, route: viewRoute }" :style="contentStyle">
+      <!--
+        单一 Transition：双 Transition（keepAlive / 非 keepAlive 各一套）在登录后首跳时
+        容易 out-in 卡在旧页，出现地址栏已变、内容仍是工作台的情况。
+      -->
       <Transition :name="showTransitionMask ? '' : actualTransition" mode="out-in" appear>
-        <KeepAlive :max="10" :exclude="keepAliveExclude">
+        <KeepAlive v-if="viewRoute.meta.keepAlive" :max="10" :exclude="keepAliveExclude">
           <component
-            class="art-page-view"
             :is="Component"
-            :key="route.path"
-            v-if="route.meta.keepAlive"
+            :key="viewRoute.path"
+            class="art-page-view"
           />
         </KeepAlive>
-      </Transition>
-
-      <!-- 非缓存路由动画 -->
-      <Transition :name="showTransitionMask ? '' : actualTransition" mode="out-in" appear>
         <component
-          class="art-page-view"
+          v-else
           :is="Component"
-          :key="route.path"
-          v-if="!route.meta.keepAlive"
+          :key="viewRoute.path"
+          class="art-page-view"
         />
       </Transition>
     </RouterView>

@@ -1,22 +1,41 @@
 @reference '@styles/core/tailwind.css';
 
-/* 授权页右侧区域 */
+/* 全屏背景 + 右侧悬浮登录框 */
+.login-page {
+  @apply relative w-full h-screen overflow-hidden;
+
+  /* 顶栏压过悬浮框，避免主题/语言按钮被挡住 */
+  :deep(.absolute.w-full.flex-cb) {
+    z-index: 30;
+  }
+}
+
 .auth-right-wrap {
-  @apply absolute inset-0 w-[440px] h-[720px] py-[5px] m-auto overflow-y-auto
-    max-sm:px-7 max-sm:w-full max-sm:h-auto max-sm:max-h-[90vh]
-    animate-[slideInRight_0.6s_cubic-bezier(0.25,0.46,0.45,0.94)_forwards]
+  @apply absolute z-[20] w-[420px] max-h-[90vh] overflow-y-auto
+    rounded-xl px-9 py-10
+    max-sm:px-6 max-sm:py-8 max-sm:w-[calc(100%-2.5rem)] max-sm:max-h-[85vh]
+    animate-[loginCardIn_0.55s_cubic-bezier(0.25,0.46,0.45,0.94)_forwards]
     max-md:animate-none;
 
+  top: 50%;
+  right: 6%;
+  background: var(--default-box-color);
+  border: 1px solid color-mix(in srgb, var(--el-border-color) 70%, transparent);
+  box-shadow:
+    0 8px 28px rgb(15 23 42 / 8%),
+    0 2px 8px rgb(15 23 42 / 4%);
+  transform: translateY(-50%);
+
   .form {
-    @apply h-full py-[40px];
+    @apply h-auto;
   }
 
   .title {
-    @apply text-g-900 text-4xl font-semibold max-md:text-3xl max-sm:pt-10;
+    @apply text-g-900 text-[28px] font-semibold leading-tight max-md:text-2xl;
   }
 
   .sub-title {
-    @apply mt-[10px] text-g-600 text-sm;
+    @apply mt-2 text-g-600 text-sm;
   }
 
   .form-field-title {
@@ -58,15 +77,32 @@
   }
 }
 
-/* 滑入动画 */
-@keyframes slideInRight {
+@media (width <= 1180px) {
+  .auth-right-wrap {
+    right: 50%;
+    width: min(420px, calc(100% - 2rem));
+    transform: translate(50%, -50%);
+  }
+}
+
+@media (width <= 640px) {
+  .auth-right-wrap {
+    top: auto;
+    right: 50%;
+    bottom: 1.25rem;
+    max-height: calc(100vh - 5.5rem);
+    transform: translateX(50%);
+  }
+}
+
+@keyframes loginCardIn {
   from {
     opacity: 0;
-    transform: translateX(30px);
+    transform: translateY(-50%) translateX(28px);
   }
 
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: translateY(-50%) translateX(0);
   }
 }

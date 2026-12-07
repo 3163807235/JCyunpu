@@ -1,21 +1,6 @@
 <!-- 初审检查 Tab · 分页对齐人员列表 -->
 <template>
   <div class="compose-pane">
-    <ArtTableHeader class="shrink-0" layout="refresh" :loading="loading" @refresh="scan">
-      <template #left>
-        <ElSpace wrap>
-          <span class="text-sm text-g-500">
-            自动扫描人物、关系与章节；确认后可推进至
-            {{ isSimple ? '智能排版' : '校对' }}
-          </span>
-          <ElButton @click="scan">重新扫描</ElButton>
-          <ElButton type="primary" plain :disabled="!items.length" @click="confirmAll">
-            全部确认
-          </ElButton>
-        </ElSpace>
-      </template>
-    </ArtTableHeader>
-
     <ElAlert
       v-if="blockingErrors"
       class="mb-3! shrink-0"
@@ -41,19 +26,16 @@
 
 <script setup lang="ts">
   import { ElButton, ElTag } from 'element-plus'
-  import { useGenealogyStore } from '@/store/modules/genealogy'
   import { runInitialReview, type ReviewCheckItem } from '@/utils/genealogy/review-check'
   import type { ColumnOption } from '@/types'
 
   defineOptions({ name: 'InitialReviewTab' })
 
   const props = defineProps<{ genealogyId: number }>()
-  const genealogyStore = useGenealogyStore()
 
   const loading = ref(false)
   const items = ref<ReviewCheckItem[]>([])
   const pagination = reactive({ current: 1, size: 10, total: 0 })
-  const isSimple = computed(() => genealogyStore.currentMode === 'simple')
 
   const blockingErrors = computed(() =>
     items.value.some((i) => i.severity === 'error' && !i.confirmed)
@@ -176,6 +158,10 @@
     },
     { immediate: true }
   )
+
+  const hasItems = computed(() => items.value.length > 0)
+
+  defineExpose({ scan, confirmAll, hasItems, loading })
 </script>
 
 <style scoped lang="scss">

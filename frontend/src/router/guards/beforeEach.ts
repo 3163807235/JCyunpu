@@ -53,6 +53,7 @@ import { fetchGetUserInfo } from '@/api/auth'
 import { ApiStatus } from '@/utils/http/status'
 import { isHttpError } from '@/utils/http/error'
 import { RouteRegistry, MenuProcessor, IframeRouteManager, RoutePermissionValidator } from '../core'
+import type { AppRouteRecord } from '@/types/router'
 
 // 路由注册器实例
 let routeRegistry: RouteRegistry | null = null
@@ -69,6 +70,17 @@ let routeInitFailed = false
 
 // 路由初始化进行中标记，防止并发请求
 let routeInitInProgress = false
+
+/** 初始化期间被取消的目标路由，完成后补跳（避免登录后点菜单 next(false) 丢失） */
+let pendingNavigation: {
+  path: string
+  query: RouteLocationNormalized['query']
+  hash: string
+} | null = null
+
+/** 延时清理路由的定时器；重新登录时必须取消，否则会清掉刚注册的动态路由 */
+let resetRouterTimer: ReturnType<typeof setTimeout> | null = null
+let resetRouterGeneration = 0
 
 /**
  * 获取 pendingLoading 状态
@@ -97,6 +109,18 @@ export function getRouteInitFailed(): boolean {
 export function resetRouteInitState(): void {
   routeInitFailed = false
   routeInitInProgress = false
+  pendingNavigation = null
+}
+
+/**
+ * 取消尚未执行的延时路由清理（登录成功后立刻调用）
+ */
+export function cancelPendingRouterReset(): void {
+  resetRouterGeneration += 1
+  if (resetRouterTimer != null) {
+    clearTimeout(resetRouterTimer)
+    resetRouterTimer = null
+  }
 }
 
 /**
@@ -178,9 +202,13 @@ async function handleRouteGuard(
       next()
       return
     }
-    // 防止并发请求（快速连续导航场景）
+    // 防止并发：记住最后一次目标，初始化结束后补跳（原先 next(false) 会丢掉点击）
     if (routeInitInProgress) {
-      // 正在初始化中，等待完成后重新导航
+      pendingNavigation = {
+        path: to.path,
+        query: to.query,
+        hash: to.hash
+      }
       next(false)
       return
     }
@@ -226,6 +254,26 @@ function handleLoginStatus(
     query: { redirect: to.fullPath }
   })
   return false
+}
+
+/**
+ * 动态路由初始化时的权限菜单：
+ * - 普通路径：全局菜单
+ * - /g/:id/*：优先用已切到的族谱侧栏；尚未切到时回退 genealogy 路由模板（含 /g/:id 动态段）
+ */
+function resolvePermissionMenus(
+  targetPath: string,
+  globalMenus: AppRouteRecord[],
+  storeMenus: AppRouteRecord[],
+  genealogyTemplate: AppRouteRecord
+): AppRouteRecord[] {
+  if (!/^\/g\/\d+/.test(targetPath)) {
+    return globalMenus
+  }
+  if (storeMenus.some((m) => (m.path || '').startsWith('/g/'))) {
+    return storeMenus
+  }
+  return [...globalMenus, genealogyTemplate]
 }
 
 /**
@@ -295,8 +343,17 @@ async function handleDynamicRoutes(
     genealogyStore.cacheGlobalMenus(menuList)
     menuStore.setMenuList(menuList)
     genealogyStore.restoreMenusIfNeeded()
-    // 进谱路由回刷 membership，保证成员只读按钮态正确
-    const gMatch = to.path.match(/^\/g\/(\d+)/)
+
+    // 目标路径优先用初始化期间最后一次点击（原先 next(false) 可能丢掉）
+    const desired = pendingNavigation || {
+      path: to.path,
+      query: to.query,
+      hash: to.hash
+    }
+    pendingNavigation = null
+
+    // 进谱路由回刷 membership，保证成员只读按钮态正确；侧栏切到族谱菜单后再做权限校验
+    const gMatch = desired.path.match(/^\/g\/(\d+)/)
     if (gMatch) {
       const gid = Number(gMatch[1])
       if (
@@ -310,6 +367,8 @@ async function handleDynamicRoutes(
         } catch {
           // 无权或网络失败由页面自行处理
         }
+      } else if (gid && genealogyStore.current?.id === gid) {
+        genealogyStore.applyStageMenus()
       }
     }
     menuStore.addRemoveRouteFns(routeRegistry?.getRemoveRouteFns() || [])
@@ -321,35 +380,42 @@ async function handleDynamicRoutes(
     useWorktabStore().validateWorktabs(router)
 
     // 8. 静态路由不依赖菜单权限，初始化后直接恢复目标地址。
-    if (isStaticRoute(to.path)) {
+    if (isStaticRoute(desired.path)) {
       routeInitInProgress = false
       next({
-        path: to.path,
-        query: to.query,
-        hash: to.hash,
+        path: desired.path,
+        query: desired.query,
+        hash: desired.hash,
         replace: true
       })
       return
     }
 
-    // 8. 验证目标路径权限
+    // 9. 验证目标路径权限
+    // 全局 menuList 不含 /g/:id/*；进谱后侧栏已是族谱菜单，须用 store 菜单或 genealogy 路由模板校验
     const { homePath } = useCommon()
-    const { path: validatedPath, hasPermission } = RoutePermissionValidator.validatePath(
-      to.path,
+    const permissionMenus = resolvePermissionMenus(
+      desired.path,
       menuList,
+      menuStore.menuList,
+      genealogyRoutes
+    )
+    const { path: validatedPath, hasPermission } = RoutePermissionValidator.validatePath(
+      desired.path,
+      permissionMenus,
       homePath.value || '/'
     )
 
     // 初始化成功，重置进行中标记
     routeInitInProgress = false
 
-    // 9. 重新导航到目标路由
+    // 10. 重新导航到目标路由
     if (!hasPermission) {
       // 无权限访问，跳转到首页
       closeLoading()
 
       // 输出警告信息
-      console.warn(`[RouteGuard] 用户无权限访问路径: ${to.path}，已跳转到首页`)
+      console.warn(`[RouteGuard] 用户无权限访问路径: ${desired.path}，已跳转到首页`)
 
       // 直接跳转到首页
       next({
@@ -359,9 +425,9 @@ async function handleDynamicRoutes(
     } else {
       // 有权限，正常导航
       next({
-        path: to.path,
-        query: to.query,
-        hash: to.hash,
+        path: desired.path,
+        query: desired.query,
+        hash: desired.hash,
         replace: true
       })
     }
@@ -375,6 +441,7 @@ async function handleDynamicRoutes(
     if (isUnauthorizedError(error)) {
       // 重置状态，允许重新登录后再次初始化
       routeInitInProgress = false
+      pendingNavigation = null
       next(false)
       return
     }
@@ -382,6 +449,7 @@ async function handleDynamicRoutes(
     // 标记初始化失败，防止死循环
     routeInitFailed = true
     routeInitInProgress = false
+    pendingNavigation = null
 
     // 输出详细错误信息，便于排查
     if (isHttpError(error)) {
@@ -408,7 +476,14 @@ async function fetchUserInfo(): Promise<void> {
  * 重置路由相关状态
  */
 export function resetRouterState(delay: number): void {
-  setTimeout(() => {
+  cancelPendingRouterReset()
+  const generation = resetRouterGeneration
+  resetRouterTimer = setTimeout(() => {
+    // 登录成功后若已 cancel，generation 会变化，跳过这次延迟清理
+    if (generation !== resetRouterGeneration) {
+      return
+    }
+    resetRouterTimer = null
     routeRegistry?.unregister()
     IframeRouteManager.getInstance().clear()
 
@@ -426,10 +501,7 @@ export function resetRouterState(delay: number): void {
  * 未登录停留官网落地页；已登录才重定向到工作台
  * @returns true 表示已处理跳转，false 表示无需跳转
  */
-function handleRootPathRedirect(
-  to: RouteLocationNormalized,
-  next: NavigationGuardNext
-): boolean {
+function handleRootPathRedirect(to: RouteLocationNormalized, next: NavigationGuardNext): boolean {
   if (to.path !== '/') {
     return false
   }

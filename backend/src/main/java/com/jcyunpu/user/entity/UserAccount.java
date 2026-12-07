@@ -14,6 +14,11 @@ public class UserAccount {
   private Long tenantId;
   private String phone;
   private String nickname;
+  private String realName;
+  private String email;
+  private Integer gender;
+  private String address;
+  private String bio;
   private String avatarUrl;
   private String passwordHash;
   private Integer isPrimary;

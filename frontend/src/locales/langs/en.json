@@ -148,8 +148,8 @@
   },
   "login": {
     "leftView": {
-      "title": "A backend system of beauty and efficiency",
-      "subTitle": "A sleek and practical interface for a great user experience",
+      "title": "Digital genealogy, made approachable",
+      "subTitle": "Manage family records and produce traditional genealogy books that last for generations",
       "backHome": "Back to home"
     },
     "title": "Welcome back",
@@ -291,7 +291,11 @@
       "dashboard": "Ops dashboard",
       "users": "Users",
       "orders": "Orders",
-      "audit": "Audit log"
+      "catalog": "Products",
+      "admins": "Admins",
+      "roles": "Roles",
+      "audit": "Audit log",
+      "settings": "Settings"
     },
     "genealogy": {
       "title": "Genealogy",
@@ -330,9 +334,9 @@
       "serverError": "500"
     },
     "system": {
-      "title": "System Settings",
-      "user": "User Manage",
-      "role": "Role Manage",
+      "title": "Scaffold Config (Super only)",
+      "user": "Template Users",
+      "role": "Template Roles",
       "userCenter": "User Center",
       "menu": "Menu Manage"
     }

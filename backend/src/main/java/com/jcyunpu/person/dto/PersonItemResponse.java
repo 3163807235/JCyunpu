@@ -29,6 +29,12 @@ public class PersonItemResponse {
   private String reviewNote;
   private Integer isChangedSinceArchive;
   private Boolean zibeiDoubt;
+  /** 认领账号的手机号，未认领为空 */
+  private String contactPhone;
+  /** 认领人账号 ID，未认领为空 */
+  private Long boundUserId;
+  /** 认领人账号昵称 */
+  private String boundNickname;
   private String createdAt;
   private String updatedAt;
   private String deletedAt;

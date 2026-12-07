@@ -1,6 +1,6 @@
-<!-- 登录、注册、忘记密码左侧背景 -->
+<!-- 登录、注册、忘记密码左侧背景；fullBleed 时撑满作全屏底图 -->
 <template>
-  <div class="login-left-view">
+  <div class="login-left-view" :class="{ 'is-full-bleed': fullBleed }">
     <div class="logo">
       <ArtLogo class="icon" size="46" />
       <h1 class="title">{{ AppConfig.systemInfo.name }}</h1>
@@ -80,10 +80,18 @@
   import loginIcon from '@imgs/svg/login_icon.svg'
   import { themeAnimation } from '@/utils/ui/animation'
 
-  // 定义 props
-  defineProps<{
-    hideContent?: boolean // 是否隐藏内容，只显示 logo
-  }>()
+  withDefaults(
+    defineProps<{
+      /** 是否隐藏内容，只显示 logo */
+      hideContent?: boolean
+      /** 撑满视口作全屏背景（登录页悬浮框模式） */
+      fullBleed?: boolean
+    }>(),
+    {
+      hideContent: false,
+      fullBleed: false
+    }
+  )
 </script>
 
 <style lang="scss" scoped>
@@ -107,6 +115,26 @@
     padding: 15px;
     overflow: hidden;
     background-color: $bg-mix-light-9;
+
+    &.is-full-bleed {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      width: 100%;
+      height: 100%;
+
+      // 全屏 + 右侧悬浮框时，插画略偏左（避开登录卡，又不过贴边）
+      .left-img {
+        inset: 0 auto 10.5% 20%;
+        width: min(50%, 620px);
+        margin: auto 0;
+      }
+
+      .text-wrap {
+        left: 12%;
+        width: 48%;
+      }
+    }
 
     .logo {
       position: relative;
@@ -526,6 +554,10 @@
     @media only screen and (width <= 1600px) {
       width: 60vw;
 
+      &.is-full-bleed {
+        width: 100%;
+      }
+
       .text-wrap {
         bottom: 40px;
       }
@@ -537,6 +569,14 @@
       padding: 0;
       // 隐藏背景和其他内容，只保留 logo
       background: transparent;
+
+      &.is-full-bleed {
+        width: 100%;
+        height: 100%;
+        padding: 15px;
+        // 窄屏仍保留底色，装饰收起，避免悬浮框悬空在白底上
+        background-color: $bg-mix-light-9;
+      }
 
       .left-img,
       .text-wrap,

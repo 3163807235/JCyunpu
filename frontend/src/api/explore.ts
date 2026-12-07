@@ -28,3 +28,11 @@ export function fetchPublicGenealogyDetail(id: number) {
     showErrorMessage: false
   })
 }
+
+/** 公开套餐价目 · 运营商品配置映射官网（无需登录） */
+export function fetchPublicPlans() {
+  return request.get<Api.Subscription.PlanOption[]>({
+    url: '/api/public/plans',
+    showErrorMessage: false
+  })
+}

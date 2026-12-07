@@ -59,7 +59,9 @@
       </ElDescriptions>
     </template>
     <template #footer>
-      <ElButton type="primary" @click="emit('update:visible', false)">关闭</ElButton>
+      <slot name="footer">
+        <ElButton type="primary" @click="emit('update:visible', false)">关闭</ElButton>
+      </slot>
     </template>
   </ElDialog>
 </template>
@@ -134,6 +136,14 @@
     return parts.length ? parts.join('；') : '—'
   })
 
+  /** 婚配先后：第一任在前。与编辑表单称谓顺序一致 */
+  const SPOUSE_KIND_ORDER = ['娶', '继娶', '再娶', '配', '侧室', '适', '赘']
+
+  const spouseKindRank = (kind: string) => {
+    const index = SPOUSE_KIND_ORDER.indexOf(kind)
+    return index < 0 ? SPOUSE_KIND_ORDER.length : index
+  }
+
   const decodeSpouseKind = (remark: string | undefined, relType: Api.Relationship.RelType) => {
     if (relType === 'zhuixu') return '赘'
     const raw = (remark || '')
@@ -148,19 +158,25 @@
   const spousePartners = computed(() => {
     if (!props.person) return []
     const id = props.person.id
-    const seen = new Set<number>()
-    const rows: { id: number; kind: string }[] = []
+    const byPartner = new Map<number, { id: number; kind: string; relId: number }>()
     for (const r of props.relations || []) {
       if (r.relType !== 'spouse' && r.relType !== 'zhuixu') continue
       let other = 0
       if (r.fromPersonId === id) other = r.toPersonId
       else if (r.toPersonId === id) other = r.fromPersonId
       else continue
-      if (seen.has(other)) continue
-      seen.add(other)
-      rows.push({ id: other, kind: decodeSpouseKind(r.remark, r.relType) })
+      const kind = decodeSpouseKind(r.remark, r.relType)
+      const prev = byPartner.get(other)
+      if (!prev) {
+        byPartner.set(other, { id: other, kind, relId: r.id })
+        continue
+      }
+      if (!prev.kind && kind) prev.kind = kind
+      if (r.id < prev.relId) prev.relId = r.id
     }
-    return rows
+    return [...byPartner.values()].sort(
+      (a, b) => spouseKindRank(a.kind) - spouseKindRank(b.kind) || a.relId - b.relId
+    )
   })
 
   const spouseLabel = computed(() => {

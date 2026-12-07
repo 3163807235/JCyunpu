@@ -9,7 +9,7 @@ import {
   assertSubscriptionWritable,
   getSubscriptionSummarySync
 } from './subscription'
-import { readRelationsSync } from './relationship'
+import { readRelationsSync, softDeleteRelationsInvolvingSync } from './relationship'
 import { filterPersonsByLineageScope } from '@/utils/genealogy/person-lineage'
 import { getPersonDeleteBlockReason } from '@/utils/genealogy/person-delete'
 
@@ -298,6 +298,7 @@ export async function mockSoftDeletePerson(id: number): Promise<void> {
   const genealogyId = list[idx].genealogyId
   const reason = getPersonDeleteBlockReason(id, readRelationsSync(genealogyId))
   if (reason) throw new Error(reason)
+  softDeleteRelationsInvolvingSync(genealogyId, id)
   list[idx] = { ...list[idx], deletedAt: nowIso(), updatedAt: nowIso() }
   writeAll(list)
   syncGenealogyPersonCount(genealogyId)

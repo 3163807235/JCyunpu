@@ -15,7 +15,7 @@
               <span class="text-sm text-g-600 inline-flex items-center gap-1">
                 起始世代
                 <PageTipIcon
-                  content="建议先配置字辈诗再录入人员：新增人物时按世代自动匹配字辈，仍可手动改选（不匹配可存+存疑）。"
+                  content="建议先配置字辈诗再录入人员：新增人物时按世代自动匹配字辈，仍可手动改选（不匹配可存+存疑）。漏录字辈可先添加再拖拽到正确位置后保存。"
                 />
               </span>
               <ElInputNumber
@@ -47,7 +47,121 @@
             </ElSpace>
           </template>
         </ArtTableHeader>
-        <ArtTable :loading="loading" :data="filteredRows" :columns="columns" />
+
+        <p v-if="isFiltered" class="mb-2 text-xs text-warning">
+          当前有搜索或筛选，暂不可拖拽。清空条件后可调整顺序。
+        </p>
+
+        <div v-loading="loading" class="gen-table-wrap overflow-auto">
+          <table class="gen-table w-full text-sm">
+            <thead>
+              <tr>
+                <th v-if="canWrite && !isFiltered" class="gen-col-drag" />
+                <th class="gen-col-gen">世代</th>
+                <th>字辈</th>
+                <th class="gen-col-count">在录人数</th>
+                <th class="gen-col-ops">操作</th>
+              </tr>
+            </thead>
+            <tbody v-if="isFiltered">
+              <tr v-for="row in filteredRows" :key="`f-${row.index}-${row.zibei}`">
+                <td class="gen-col-gen">第{{ row.generation }}世</td>
+                <td>
+                  <span class="font-medium">{{ poemChars[row.index] || '—' }}</span>
+                </td>
+                <td class="gen-col-count">
+                  <ElTag v-if="row.personCount > 0" size="small" type="info">
+                    {{ row.personCount }}
+                  </ElTag>
+                  <span v-else class="text-g-400">0</span>
+                </td>
+                <td class="gen-col-ops">
+                  <div class="flex items-center flex-nowrap">
+                    <button
+                      type="button"
+                      class="inline-flex items-center justify-center size-8 mr-2 rounded-md align-middle"
+                      :class="
+                        canWrite
+                          ? 'c-p bg-secondary/12 text-secondary'
+                          : 'bg-g-200/50 text-g-400 cursor-not-allowed opacity-60'
+                      "
+                      :disabled="!canWrite"
+                      :title="canWrite ? '编辑' : '成员只读，不可编辑'"
+                      @click="openEditDialog(row.index)"
+                    >
+                      <ArtSvgIcon icon="ri:pencil-line" class="text-base" />
+                    </button>
+                    <button
+                      type="button"
+                      class="inline-flex items-center justify-center size-8 rounded-md align-middle"
+                      :class="
+                        canWrite
+                          ? 'c-p bg-error/12 text-error'
+                          : 'bg-g-200/50 text-g-400 cursor-not-allowed opacity-60'
+                      "
+                      :disabled="!canWrite || !poemChars.length"
+                      :title="canWrite ? '删除' : '成员只读，不可删除'"
+                      @click="removeCell(row.index)"
+                    >
+                      <ArtSvgIcon icon="ri:delete-bin-5-line" class="text-base" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+            <VueDraggable
+              v-else
+              v-model="poemChars"
+              tag="tbody"
+              handle=".gen-drag-handle"
+              :animation="200"
+              :disabled="!canWrite"
+              @end="onDragEnd"
+            >
+              <tr v-for="(ch, idx) in poemChars" :key="`d-${idx}-${ch}`">
+                <td v-if="canWrite" class="gen-col-drag">
+                  <span
+                    class="gen-drag-handle inline-flex items-center justify-center size-8 rounded-md text-g-500 cursor-move"
+                    title="拖拽排序"
+                  >
+                    <ArtSvgIcon icon="ri:drag-move-2-fill" class="text-base" />
+                  </span>
+                </td>
+                <td class="gen-col-gen">第{{ startGen + idx }}世</td>
+                <td>
+                  <span class="font-medium">{{ ch || '—' }}</span>
+                </td>
+                <td class="gen-col-count">
+                  <ElTag v-if="(personCountByGen[startGen + idx] || 0) > 0" size="small" type="info">
+                    {{ personCountByGen[startGen + idx] }}
+                  </ElTag>
+                  <span v-else class="text-g-400">0</span>
+                </td>
+                <td class="gen-col-ops">
+                  <div class="flex items-center flex-nowrap">
+                    <button
+                      type="button"
+                      class="inline-flex items-center justify-center size-8 mr-2 rounded-md align-middle c-p bg-secondary/12 text-secondary"
+                      title="编辑"
+                      @click="openEditDialog(idx)"
+                    >
+                      <ArtSvgIcon icon="ri:pencil-line" class="text-base" />
+                    </button>
+                    <button
+                      type="button"
+                      class="inline-flex items-center justify-center size-8 rounded-md align-middle c-p bg-error/12 text-error"
+                      title="删除"
+                      :disabled="!poemChars.length"
+                      @click="removeCell(idx)"
+                    >
+                      <ArtSvgIcon icon="ri:delete-bin-5-line" class="text-base" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </VueDraggable>
+          </table>
+        </div>
         <p v-if="!poemChars.length && !loading" class="text-sm text-g-500 text-center py-6">
           尚无派语，点击「添加字辈」开始录入
         </p>
@@ -107,7 +221,7 @@
         <ElFormItem label="世代">
           <ElInput :model-value="`第${formGeneration}世`" disabled />
           <p v-if="editIndex == null" class="mt-1 text-xs text-g-500">
-            按起始世代顺序追加（当前起始：第{{ startGen }}世）
+            默认追加到末尾（当前将记为第{{ nextGeneration }}世）。若补录漏掉的字辈，添加后可在列表中拖到正确位置再保存。
           </p>
         </ElFormItem>
         <ElFormItem label="字辈" prop="zibei">
@@ -129,7 +243,8 @@
 
 <script setup lang="ts">
   import type { FormInstance, FormRules } from 'element-plus'
-  import { ElMessage, ElTag, ElTooltip } from 'element-plus'
+  import { ElMessage, ElTag } from 'element-plus'
+  import { VueDraggable } from 'vue-draggable-plus'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { fetchGenerationConfig, fetchSaveGenerationConfig, fetchPersonList } from '@/api/person'
   import { useGenealogyStore } from '@/store/modules/genealogy'
@@ -207,87 +322,10 @@
     })
   })
 
-  /** 操作列：Remix Icon + Tooltip（项目原始文档 · 图标） */
-  const opIconBtn = (opts: {
-    title: string
-    icon: `ri:${string}`
-    toneClass: string
-    disabled?: boolean
-    onClick: () => void
-  }) =>
-    h(
-      ElTooltip,
-      { content: opts.title, placement: 'top' },
-      {
-        default: () =>
-          h(
-            'button',
-            {
-              type: 'button',
-              class: [
-                'inline-flex items-center justify-center size-8 mr-2 rounded-md align-middle',
-                opts.disabled
-                  ? 'bg-g-200/50 text-g-400 cursor-not-allowed opacity-60'
-                  : `c-p ${opts.toneClass}`
-              ],
-              disabled: opts.disabled,
-              onClick: (e: Event) => {
-                e.stopPropagation()
-                if (opts.disabled) return
-                opts.onClick()
-              }
-            },
-            [h(ArtSvgIcon, { icon: opts.icon, class: 'text-base' })]
-          )
-      }
-    )
-
-  const columns = computed(() => [
-    {
-      prop: 'generation',
-      label: '世代',
-      width: 100,
-      formatter: (row: GenRow) => `第${row.generation}世`
-    },
-    {
-      prop: 'zibei',
-      label: '字辈',
-      minWidth: 120,
-      formatter: (row: GenRow) =>
-        h('span', { class: 'font-medium' }, poemChars.value[row.index] || '—')
-    },
-    {
-      prop: 'personCount',
-      label: '在录人数',
-      width: 110,
-      formatter: (row: GenRow) =>
-        row.personCount > 0
-          ? h(ElTag, { size: 'small', type: 'info' }, () => String(row.personCount))
-          : h('span', { class: 'text-g-400' }, '0')
-    },
-    {
-      prop: 'operation',
-      label: '操作',
-      width: 120,
-      formatter: (row: GenRow) =>
-        h('div', { class: 'flex items-center flex-nowrap' }, [
-          opIconBtn({
-            title: canWrite.value ? '编辑' : '成员只读，不可编辑',
-            icon: 'ri:pencil-line',
-            toneClass: 'bg-secondary/12 text-secondary',
-            disabled: !canWrite.value,
-            onClick: () => openEditDialog(row.index)
-          }),
-          opIconBtn({
-            title: canWrite.value ? '删除' : '成员只读，不可删除',
-            icon: 'ri:delete-bin-5-line',
-            toneClass: 'bg-error/12 text-error',
-            disabled: !canWrite.value || poemChars.value.length === 0,
-            onClick: () => removeCell(row.index)
-          })
-        ])
-    }
-  ])
+  const isFiltered = computed(() => {
+    const kw = (appliedSearch.value.keyword || '').trim()
+    return Boolean(kw) || appliedSearch.value.generation != null
+  })
 
   const poemFromChars = () =>
     poemChars.value
@@ -369,6 +407,12 @@
     if (activeIndex.value >= poemChars.value.length) {
       activeIndex.value = Math.max(0, poemChars.value.length - 1)
     }
+  }
+
+  const onDragEnd = (evt: { oldIndex?: number; newIndex?: number }) => {
+    if (evt.oldIndex == null || evt.newIndex == null || evt.oldIndex === evt.newIndex) return
+    activeIndex.value = Math.min(activeIndex.value, Math.max(0, poemChars.value.length - 1))
+    ElMessage.success('顺序已调整，请记得保存')
   }
 
   const loadPersonCounts = async () => {
@@ -465,6 +509,51 @@
       max-width: none !important;
       min-width: 0 !important;
     }
+  }
+
+  .gen-table {
+    border-collapse: collapse;
+  }
+
+  .gen-table th,
+  .gen-table td {
+    border-bottom: 1px solid var(--el-border-color-lighter);
+    padding: 10px 12px;
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  .gen-table th {
+    color: var(--art-gray-600);
+    font-weight: 500;
+    background: var(--el-fill-color-blank);
+  }
+
+  .gen-table tbody tr:hover td {
+    background: var(--art-hover-color);
+  }
+
+  .gen-col-drag {
+    width: 44px;
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+  }
+
+  .gen-col-gen {
+    width: 100px;
+  }
+
+  .gen-col-count {
+    width: 110px;
+  }
+
+  .gen-col-ops {
+    width: 120px;
+  }
+
+  .gen-drag-handle:hover {
+    background: var(--art-hover-color);
+    color: var(--el-color-primary);
   }
 
   /* 诗格内输入框：对齐表格字辈列的紧凑单字录入 */

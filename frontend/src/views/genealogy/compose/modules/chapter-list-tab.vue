@@ -1,16 +1,6 @@
 <!-- 谱书章节 Tab · 分页对齐人员列表；弹窗左右分栏首叶预览 -->
 <template>
   <div class="compose-pane">
-    <ArtTableHeader class="shrink-0" layout="refresh" :loading="loading" @refresh="load">
-      <template #left>
-        <ElSpace wrap>
-          <span class="text-sm text-g-500"
-            >按需添加封面、谱序、世系图等全部章节类型；顺序即成册篇目顺序</span
-          >
-          <ElButton type="primary" v-ripple @click="openCreate">新增章节</ElButton>
-        </ElSpace>
-      </template>
-    </ArtTableHeader>
     <div class="compose-pane__table">
       <ArtTable
         :loading="loading"
@@ -298,7 +288,8 @@
     {
       prop: 'updatedAt',
       label: '更新时间',
-      width: 160,
+      width: 200,
+      className: 'whitespace-nowrap',
       formatter: (row: Api.Chapter.Item) => row.updatedAt
     },
     {
@@ -422,6 +413,8 @@
     },
     { immediate: true }
   )
+
+  defineExpose({ openCreate, load, loading })
 </script>
 
 <style scoped lang="scss">

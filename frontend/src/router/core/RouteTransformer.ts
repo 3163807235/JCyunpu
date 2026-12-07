@@ -11,6 +11,7 @@ import type { RouteRecordRaw } from 'vue-router'
 import type { AppRouteRecord } from '@/types/router'
 import { ComponentLoader } from './ComponentLoader'
 import { IframeRouteManager } from './IframeRouteManager'
+import { RoutesAlias } from '../routesAlias'
 
 interface ConvertedRoute extends Omit<RouteRecordRaw, 'children'> {
   id?: number
@@ -105,10 +106,16 @@ export class RouteTransformer {
     converted.name = ''
     route.meta.isFirstLevel = true
 
+    // 一级叶子若误配 Layout，禁止再嵌一层 Layout（否则侧栏+顶栏套娃、内容空白）
+    const pageComponent =
+      component && component !== RoutesAlias.Layout
+        ? this.componentLoader.load(component)
+        : undefined
+
     converted.children = [
       {
         ...route,
-        component: component ? this.componentLoader.load(component) : undefined
+        component: pageComponent
       } as ConvertedRoute
     ]
   }

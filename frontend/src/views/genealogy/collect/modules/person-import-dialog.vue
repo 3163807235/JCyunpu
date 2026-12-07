@@ -215,8 +215,8 @@
     if (shouldRefresh) emit('success')
   }
 
-  const onDownloadTemplate = () => {
-    downloadPersonImportTemplate()
+  const onDownloadTemplate = async () => {
+    await downloadPersonImportTemplate()
   }
 
   const onDownloadReport = () => {

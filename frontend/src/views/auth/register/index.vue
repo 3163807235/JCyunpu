@@ -1,115 +1,113 @@
-<!-- 注册：手机号 + 验证码 + 密码强度 + 协议 -->
+<!-- 注册：与登录页统一为全屏背景 + 右侧悬浮表单框 -->
 <template>
-  <div class="flex w-full h-screen">
-    <LoginLeftView />
+  <div class="login-page">
+    <LoginLeftView full-bleed />
 
-    <div class="relative flex-1">
-      <AuthTopBar />
+    <AuthTopBar />
 
-      <div class="auth-right-wrap">
-        <div class="form">
-          <h3 class="title">{{ $t('register.title') }}</h3>
-          <p class="sub-title">{{ $t('register.subTitle') }}</p>
-          <ElForm
-            class="mt-7.5"
-            ref="formRef"
-            :model="formData"
-            :rules="rules"
-            label-position="top"
-            :key="formKey"
-          >
-            <ElFormItem prop="phone">
+    <div class="auth-right-wrap">
+      <div class="form">
+        <h3 class="title">{{ $t('register.title') }}</h3>
+        <p class="sub-title">{{ $t('register.subTitle') }}</p>
+        <ElForm
+          class="mt-7.5"
+          ref="formRef"
+          :model="formData"
+          :rules="rules"
+          label-position="top"
+          :key="formKey"
+        >
+          <ElFormItem prop="phone">
+            <ElInput
+              class="custom-height"
+              v-model.trim="formData.phone"
+              :placeholder="$t('register.placeholder.phone')"
+              maxlength="11"
+            />
+          </ElFormItem>
+
+          <ElFormItem prop="smsCode">
+            <div class="flex gap-2 w-full">
               <ElInput
-                class="custom-height"
-                v-model.trim="formData.phone"
-                :placeholder="$t('register.placeholder.phone')"
-                maxlength="11"
+                class="custom-height flex-1"
+                v-model.trim="formData.smsCode"
+                :placeholder="$t('register.placeholder.smsCode')"
+                maxlength="6"
               />
-            </ElFormItem>
-
-            <ElFormItem prop="smsCode">
-              <div class="flex gap-2 w-full">
-                <ElInput
-                  class="custom-height flex-1"
-                  v-model.trim="formData.smsCode"
-                  :placeholder="$t('register.placeholder.smsCode')"
-                  maxlength="6"
-                />
-                <ElButton
-                  class="!h-10 shrink-0"
-                  :disabled="countdown > 0 || smsSending"
-                  :loading="smsSending"
-                  @click="sendCode"
-                >
-                  {{
-                    countdown > 0 ? $t('login.resendCode', { n: countdown }) : $t('login.sendCode')
-                  }}
-                </ElButton>
-              </div>
-              <p class="mt-1 text-xs text-g-400">{{ $t('login.mockCodeHint') }}</p>
-            </ElFormItem>
-
-            <ElFormItem prop="password">
-              <ElInput
-                class="custom-height"
-                v-model.trim="formData.password"
-                :placeholder="$t('register.placeholder.password')"
-                type="password"
-                autocomplete="off"
-                show-password
-              />
-            </ElFormItem>
-
-            <ElFormItem prop="confirmPassword">
-              <ElInput
-                class="custom-height"
-                v-model.trim="formData.confirmPassword"
-                :placeholder="$t('register.placeholder.confirmPassword')"
-                type="password"
-                autocomplete="off"
-                show-password
-              />
-            </ElFormItem>
-
-            <ElFormItem prop="inviteCode">
-              <ElInput
-                class="custom-height"
-                v-model.trim="formData.inviteCode"
-                :placeholder="$t('register.placeholder.inviteCode')"
-                maxlength="16"
-                @keyup.enter="register"
-              />
-              <p class="mt-1 text-xs text-g-400">{{ $t('register.inviteCodeHint') }}</p>
-            </ElFormItem>
-
-            <ElFormItem prop="agreement">
-              <ElCheckbox v-model="formData.agreement">
-                {{ $t('register.agreeText') }}
-                <a class="text-theme" href="#" @click.prevent>{{ $t('register.userAgreement') }}</a>
-                <a class="text-theme" href="#" @click.prevent>{{ $t('register.privacyPolicy') }}</a>
-              </ElCheckbox>
-            </ElFormItem>
-
-            <div class="mt-4">
               <ElButton
-                class="w-full custom-height"
-                type="primary"
-                @click="register"
-                :loading="loading"
-                v-ripple
+                class="!h-10 shrink-0"
+                :disabled="countdown > 0 || smsSending"
+                :loading="smsSending"
+                @click="sendCode"
               >
-                {{ $t('register.submitBtnText') }}
+                {{
+                  countdown > 0 ? $t('login.resendCode', { n: countdown }) : $t('login.sendCode')
+                }}
               </ElButton>
             </div>
+            <p v-if="isMock" class="mt-1 text-xs text-g-400">{{ $t('login.mockCodeHint') }}</p>
+          </ElFormItem>
 
-            <div class="mt-5 text-sm text-g-600">
-              <span>{{ $t('register.hasAccount') }}</span>
-              <RouterLink class="text-theme" :to="{ name: 'Login' }">
-                {{ $t('register.toLogin') }}
-              </RouterLink>
-            </div>
-          </ElForm>
-        </div>
+          <ElFormItem prop="password">
+            <ElInput
+              class="custom-height"
+              v-model.trim="formData.password"
+              :placeholder="$t('register.placeholder.password')"
+              type="password"
+              autocomplete="off"
+              show-password
+            />
+          </ElFormItem>
+
+          <ElFormItem prop="confirmPassword">
+            <ElInput
+              class="custom-height"
+              v-model.trim="formData.confirmPassword"
+              :placeholder="$t('register.placeholder.confirmPassword')"
+              type="password"
+              autocomplete="off"
+              show-password
+            />
+          </ElFormItem>
+
+          <ElFormItem prop="inviteCode">
+            <ElInput
+              class="custom-height"
+              v-model.trim="formData.inviteCode"
+              :placeholder="$t('register.placeholder.inviteCode')"
+              maxlength="16"
+              @keyup.enter="register"
+            />
+            <p class="mt-1 text-xs text-g-400">{{ $t('register.inviteCodeHint') }}</p>
+          </ElFormItem>
+
+          <ElFormItem prop="agreement">
+            <ElCheckbox v-model="formData.agreement">
+              {{ $t('register.agreeText') }}
+              <a class="text-theme" href="#" @click.prevent>{{ $t('register.userAgreement') }}</a>
+              <a class="text-theme" href="#" @click.prevent>{{ $t('register.privacyPolicy') }}</a>
+            </ElCheckbox>
+          </ElFormItem>
+
+          <div class="mt-4">
+            <ElButton
+              class="w-full custom-height"
+              type="primary"
+              @click="register"
+              :loading="loading"
+              v-ripple
+            >
+              {{ $t('register.submitBtnText') }}
+            </ElButton>
+          </div>
+
+          <div class="mt-5 text-sm text-g-600">
+            <span>{{ $t('register.hasAccount') }}</span>
+            <RouterLink class="text-theme" :to="{ name: 'Login' }">
+              {{ $t('register.toLogin') }}
+            </RouterLink>
+          </div>
+        </ElForm>
       </div>
     </div>
   </div>

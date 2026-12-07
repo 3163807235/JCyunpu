@@ -34,7 +34,18 @@
   const loading = ref(false)
   const stats = ref<OpsDashboardStats | null>(null)
 
-  const go = (path: string) => router.push(path)
+  const go = (path: string) => {
+    const [pathname, qs] = path.split('?')
+    if (!qs) {
+      router.push(pathname)
+      return
+    }
+    const query: Record<string, string> = {}
+    new URLSearchParams(qs).forEach((v, k) => {
+      query[k] = v
+    })
+    router.push({ path: pathname, query })
+  }
 
   const load = async () => {
     loading.value = true

@@ -83,6 +83,10 @@ jcyunpu:
     mock-code: ${SMS_MOCK_CODE:123456}
   payment:
     mock-enabled: ${PAYMENT_MOCK_ENABLED:true}
+    public-base-url: ${PAYMENT_PUBLIC_BASE_URL:}
+    return-url: ${PAYMENT_RETURN_URL:}
+  settings:
+    crypto-secret: ${SETTINGS_CRYPTO_SECRET:}
   storage:
     # Docker 未起 MinIO 时用 local；有 MinIO 时设 STORAGE_TYPE=minio
     type: ${STORAGE_TYPE:local}

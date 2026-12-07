@@ -3,8 +3,9 @@
  * 录入存数字（1、2、3…）或 unknown（不详）；展示按同父/母下子女数转为汉字：
  * - 不详 → 不详
  * - 父/母下仅 1 个子女 → 之子 / 之女
- * - 2 人及以上 → 按全体子女总排行：长子/长女、次子/次女、三子…
- * 依据：产品文档 §1.7 / §3.4 行第字段；展示规则为产品录入约定
+ * - 2 人及以上 → 按存库排行数字：长子/长女、次子/次女、三子…
+ * - 未填排行时，才按出生日期 / id 推断位次
+ * 依据：产品文档 §1.7 / §3.4 行第字段；展示以录入排行为准
  */
 
 const CN_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九']
@@ -232,7 +233,11 @@ export function resolveOverallBirthOrder(
   return idx >= 0 ? idx + 1 : parseXingdiRank(person.xingdi)
 }
 
-/** 列表/详情统一展示 */
+/**
+ * 列表/详情统一展示。
+ * 已录入排行数字时以存库为准（编辑里的 1/2…），不再用出生日期或 id 重排覆盖，
+ * 避免「编辑是长子、列表却显示次子」。无排行时才按出生日期/存库/id 推断。
+ */
 export function displayXingdi(
   person: Pick<Api.Person.Item, 'id' | 'gender' | 'xingdi' | 'birthDate'>,
   relations: Api.Relationship.Item[],
@@ -240,14 +245,15 @@ export function displayXingdi(
 ): string {
   if (isXingdiUnknown(person.xingdi)) return '不详'
   const siblingCount = countSiblingsUnderParent(person, relations)
-  const overall =
+  const stored = parseXingdiRank(person.xingdi)
+  if (stored != null) {
+    return formatXingdiLabel(person.gender, String(stored), siblingCount)
+  }
+  const inferred =
     siblingCount <= 1
-      ? parseXingdiRank(person.xingdi) || 1
-      : (resolveOverallBirthOrder(person, relations, persons) ??
-        parseXingdiRank(person.xingdi) ??
-        1)
-  // 始终传入数字排行，避免旧存「之子」被原样显示
-  return formatXingdiLabel(person.gender, String(overall), siblingCount)
+      ? 1
+      : (resolveOverallBirthOrder(person, relations, persons) ?? 1)
+  return formatXingdiLabel(person.gender, String(inferred), siblingCount)
 }
 
 /** 添加子女时建议的下一排行数字（同父/母下全体子女最大排行 + 1） */

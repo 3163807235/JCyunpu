@@ -2,10 +2,16 @@
  * 人物批量导入模板 · 产品文档 v3.1.6 §1.10.1
  * 列头固定不可改；第 2 行为填写说明（导入跳过）；第 3 行起为正式数据。
  * 样式用 xlsx-js-style（社区版 xlsx 无法写出填充色）。
+ * 注意：xlsx-js-style 初始化会触碰 Node stream，须动态 import，避免进人员列表就刷 Vite 警告。
  */
 import * as XLSX from 'xlsx'
-// ESM 下为 default 导出（CJS 打包），与社区版 xlsx API 兼容且支持单元格样式
-import XLSXStyle from 'xlsx-js-style'
+
+type XlsxStyleModule = typeof import('xlsx-js-style')
+
+async function loadXlsxStyle(): Promise<XlsxStyleModule['default']> {
+  const mod = await import('xlsx-js-style')
+  return mod.default ?? (mod as unknown as XlsxStyleModule['default'])
+}
 
 /** 与文档列序 A–Q 一一对应的固定列头 */
 export const PERSON_IMPORT_HEADERS = [
@@ -354,7 +360,8 @@ function buildGuideSheet() {
 }
 
 /** 生成可下载的标准模板工作簿（含样式与说明页） */
-export function buildPersonImportTemplateWorkbook(): XLSX.WorkBook {
+export async function buildPersonImportTemplateWorkbook(): Promise<XLSX.WorkBook> {
+  const XLSXStyle = await loadXlsxStyle()
   const sheet: XLSX.WorkSheet = {}
   const colCount = PERSON_IMPORT_HEADERS.length
   // 预置第 3–12 行空白录入区，必填列浅黄底提示「从这里写」
@@ -415,8 +422,11 @@ export function buildPersonImportTemplateWorkbook(): XLSX.WorkBook {
 }
 
 /** 浏览器下载标准模板 */
-export function downloadPersonImportTemplate(filename = '家传云谱-人物批量导入模板.xlsx') {
-  const wb = buildPersonImportTemplateWorkbook()
+export async function downloadPersonImportTemplate(
+  filename = '家传云谱-人物批量导入模板.xlsx'
+): Promise<void> {
+  const XLSXStyle = await loadXlsxStyle()
+  const wb = await buildPersonImportTemplateWorkbook()
   XLSXStyle.writeFile(wb, filename)
 }
 

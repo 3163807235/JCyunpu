@@ -14,6 +14,7 @@
           :loading="loading"
           :data="lineSeries"
           :xAxisData="xAxis"
+          :colors="lineColors"
           :showAreaColor="true"
           :showLegend="true"
           legend-position="top"
@@ -76,6 +77,9 @@
     })
   )
 
+  // 须为可解析的 hex（ArtLineChart 区域渐变会走 hexToRgba）；营收用琥珀金提高对比
+  const lineColors = ['#409EFF', '#5B8FF9', '#E6A23C']
+
   const lineSeries = computed<LineDataItem[]>(() => [
     {
       name: '新增用户',
@@ -89,7 +93,8 @@
     {
       name: '营收(元)',
       data: trends.value.map((t) => Number(t.revenue || 0)),
-      showAreaColor: true
+      showAreaColor: true,
+      lineWidth: 3
     }
   ])
 
@@ -102,9 +107,7 @@
     }))
   })
 
-  const ringData = computed(() =>
-    stageRows.value.map((s) => ({ name: s.label, value: s.count }))
-  )
+  const ringData = computed(() => stageRows.value.map((s) => ({ name: s.label, value: s.count })))
 
   const projectTotal = computed(() => props.stats?.projectTotal ?? 0)
 </script>

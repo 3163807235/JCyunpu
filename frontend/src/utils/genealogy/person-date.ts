@@ -248,9 +248,19 @@ export function getLunarDayOptions(year: number, month: number): { value: number
 export const LUNAR_YEAR_MIN = 1644
 export const LUNAR_YEAR_MAX = 2100
 
-export function getLunarYearOptions(): { value: number; label: string }[] {
+/**
+ * 下拉未选中时会停在第一项。从当前年往更早排，避免一打开就是 2100。
+ * 当前年之后的年份接在末尾。
+ */
+export function getLunarYearOptions(
+  anchor = new Date().getFullYear()
+): { value: number; label: string }[] {
+  const current = Math.min(LUNAR_YEAR_MAX, Math.max(LUNAR_YEAR_MIN, anchor))
   const list: { value: number; label: string }[] = []
-  for (let y = LUNAR_YEAR_MAX; y >= LUNAR_YEAR_MIN; y--) {
+  for (let y = current; y >= LUNAR_YEAR_MIN; y--) {
+    list.push({ value: y, label: `${y}` })
+  }
+  for (let y = current + 1; y <= LUNAR_YEAR_MAX; y++) {
     list.push({ value: y, label: `${y}` })
   }
   return list

@@ -124,6 +124,39 @@ export function readRelationsSync(genealogyId: number): Api.Relationship.Item[] 
   return readAll().filter((r) => r.genealogyId === genealogyId && !r.deletedAt)
 }
 
+/** 人物软删时同步解除其全部有效关系边（含配偶对向）· §3.4 v3.1.9 */
+export function softDeleteRelationsInvolvingSync(genealogyId: number, personId: number): void {
+  const now = nowIso()
+  const list = readAll()
+  let changed = false
+  for (let i = 0; i < list.length; i++) {
+    const r = list[i]
+    if (
+      r.deletedAt ||
+      r.genealogyId !== genealogyId ||
+      (r.fromPersonId !== personId && r.toPersonId !== personId)
+    ) {
+      continue
+    }
+    list[i] = { ...r, deletedAt: now }
+    changed = true
+    if (r.relType === 'spouse' || r.relType === 'zhuixu') {
+      const revIdx = list.findIndex(
+        (x) =>
+          !x.deletedAt &&
+          x.genealogyId === genealogyId &&
+          x.fromPersonId === r.toPersonId &&
+          x.toPersonId === r.fromPersonId &&
+          x.relType === r.relType
+      )
+      if (revIdx >= 0) {
+        list[revIdx] = { ...list[revIdx], deletedAt: now }
+      }
+    }
+  }
+  if (changed) writeAll(list)
+}
+
 /**
  * 更改生父：替换该人物现有 father 关系（§3.4 关系图谱 · 生父）
  * 嗣父/兼祧等其它父关系保留
@@ -133,9 +166,14 @@ export async function mockSetFather(
   childId: number,
   fatherId: number,
   remark?: string
-): Promise<Api.Relationship.Item> {
+): Promise<Api.Relationship.Item[]> {
   await delay()
   if (childId === fatherId) throw new Error('不能将自己设为父亲')
+  const { canBeFatherOf } = await import('@/utils/genealogy/person-descendants')
+  const active = readAll().filter((r) => r.genealogyId === genealogyId && !r.deletedAt)
+  if (!canBeFatherOf(childId, fatherId, active)) {
+    throw new Error('不能将子孙设为父亲，会形成世系环路')
+  }
   const list = readAll()
   const now = nowIso()
   list.forEach((r, i) => {
@@ -143,18 +181,17 @@ export async function mockSetFather(
       !r.deletedAt &&
       r.genealogyId === genealogyId &&
       r.fromPersonId === childId &&
-      r.relType === 'father'
+      FATHER_REL_TYPES.includes(r.relType)
     ) {
       list[i] = { ...r, deletedAt: now }
     }
   })
   writeAll(list)
-  const created = await mockCreateRelation({
+  return mockCreateRelation({
     genealogyId,
     fromPersonId: childId,
     toPersonId: fatherId,
     relType: 'father',
     remark: remark || '更改父节点'
   })
-  return created[0]
 }

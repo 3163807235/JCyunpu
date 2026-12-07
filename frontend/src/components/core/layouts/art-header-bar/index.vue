@@ -26,10 +26,10 @@
           @click="toHome"
         />
 
-        <!-- 菜单按钮 -->
+        <!-- 菜单按钮：展开态左箭头收拢，收拢态右箭头展开（Remix menu-fold / menu-unfold） -->
         <ArtIconButton
           v-if="isLeftMenu && shouldShowMenuButton"
-          icon="ri:menu-2-fill"
+          :icon="menuOpen ? 'ri:menu-fold-fill' : 'ri:menu-fold-2-fill'"
           class="ml-3 max-sm:ml-[7px]"
           @click="visibleMenu"
         />

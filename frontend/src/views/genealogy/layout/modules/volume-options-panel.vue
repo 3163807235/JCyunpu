@@ -4,7 +4,7 @@
     <div class="volume-options-panel__head">
       <span>版式参数</span>
       <PageTipIcon
-        content="版式类边距与装订偏移以毫米调节；正文类可选本机/系统字体与字号、句读。不内置商用字体文件，避免版权纠纷。"
+        content="版式与装订以毫米调节。世系图、世系录的分幅和行款只在谱书章节里添加了对应章节后出现。字体只引用本机或系统字体，不附带字体文件。"
       />
     </div>
 
@@ -23,36 +23,36 @@
             <p v-if="paperLocked" class="hint">版式已锁定，纸张尺寸不可改</p>
           </ElFormItem>
 
-          <ElFormItem label="左右边距（mm）">
-            <ElSlider
+          <ElFormItem class="num-item" label="左右边距（mm）">
+            <ElInputNumber
               v-model="local.margin"
               :min="marginRange.margin.min"
               :max="marginRange.margin.max"
               :step="0.5"
-              show-input
-              :show-input-controls="false"
+              :precision="1"
+              controls-position="right"
               @change="emitChange"
             />
           </ElFormItem>
-          <ElFormItem label="天头（mm）">
-            <ElSlider
+          <ElFormItem class="num-item" label="天头（mm）">
+            <ElInputNumber
               v-model="local.topMargin"
               :min="marginRange.topMargin.min"
               :max="marginRange.topMargin.max"
               :step="0.5"
-              show-input
-              :show-input-controls="false"
+              :precision="1"
+              controls-position="right"
               @change="emitChange"
             />
           </ElFormItem>
-          <ElFormItem label="地脚（mm）">
-            <ElSlider
+          <ElFormItem class="num-item" label="地脚（mm）">
+            <ElInputNumber
               v-model="local.bottomMargin"
               :min="marginRange.bottomMargin.min"
               :max="marginRange.bottomMargin.max"
               :step="0.5"
-              show-input
-              :show-input-controls="false"
+              :precision="1"
+              controls-position="right"
               @change="emitChange"
             />
           </ElFormItem>
@@ -68,36 +68,33 @@
             </ElSelect>
             <p class="hint">书脊装订示意，预览与导出 PDF 一并呈现</p>
           </ElFormItem>
-          <ElFormItem v-if="local.bindingType !== 'none'" label="装订偏移（mm）">
-            <ElSlider
+          <ElFormItem v-if="local.bindingType !== 'none'" class="num-item" label="装订偏移（mm）">
+            <ElInputNumber
               v-model="local.bindingOffset"
               :min="0"
               :max="15"
               :step="1"
-              show-input
-              :show-input-controls="false"
+              controls-position="right"
               @change="emitChange"
             />
           </ElFormItem>
-          <ElFormItem v-if="local.bindingType === 'staple'" label="骑马钉数量">
-            <ElSlider
+          <ElFormItem v-if="local.bindingType === 'staple'" class="num-item" label="骑马钉数量">
+            <ElInputNumber
               v-model="local.stapleCount"
               :min="2"
               :max="5"
               :step="1"
-              show-input
-              :show-input-controls="false"
+              controls-position="right"
               @change="emitChange"
             />
           </ElFormItem>
-          <ElFormItem v-if="local.bindingType === 'sewing'" label="锁线槽孔">
-            <ElSlider
+          <ElFormItem v-if="local.bindingType === 'sewing'" class="num-item" label="锁线槽孔">
+            <ElInputNumber
               v-model="local.sewingHoles"
               :min="3"
               :max="12"
               :step="1"
-              show-input
-              :show-input-controls="false"
+              controls-position="right"
               @change="emitChange"
             />
           </ElFormItem>
@@ -129,7 +126,18 @@
         </ElCollapseItem>
 
         <ElCollapseItem title="正文" name="body">
-          <ElFormItem label="正文字体">
+          <ElFormItem>
+            <template #label>
+              <span class="field-label">
+                正文字体
+                <PageTipIcon
+                  icon="ri:spam-line"
+                  content="仅引用本机已安装字体族名，平台不附带字体文件"
+                  :width="220"
+                  aria-label="正文字体说明"
+                />
+              </span>
+            </template>
             <ElSelect
               v-model="local.bodyFontFamily"
               class="w-full font-select"
@@ -177,7 +185,6 @@
                 {{ localFontBtnLabel }}
               </ElButton>
             </div>
-            <p class="hint">仅引用本机已安装字体族名，平台不附带字体文件</p>
           </ElFormItem>
 
           <ElFormItem label="章名字体">
@@ -219,30 +226,219 @@
             </ElSelect>
           </ElFormItem>
 
-          <ElFormItem label="正文字号">
-            <ElSlider
+          <ElFormItem class="num-item" label="正文字号">
+            <ElInputNumber
               v-model="local.bodySize"
               :min="12"
-              :max="28"
+              :max="45"
               :step="0.01"
-              show-input
-              :show-input-controls="false"
+              :precision="2"
+              controls-position="right"
               @change="emitChange"
             />
           </ElFormItem>
-          <ElFormItem label="章名字号">
-            <ElSlider
+          <ElFormItem class="num-item" label="章名字号">
+            <ElInputNumber
               v-model="local.headingSize"
               :min="20"
               :max="48"
               :step="0.01"
-              show-input
-              :show-input-controls="false"
+              :precision="2"
+              controls-position="right"
               @change="emitChange"
             />
           </ElFormItem>
           <ElFormItem label="古籍句读">
-            <ElSwitch v-model="local.punctEnable" @change="emitChange" />
+            <div class="punct-row">
+              <ElSwitch v-model="local.punctEnable" @change="emitChange" />
+              <ElColorPicker
+                v-if="local.punctEnable"
+                v-model="local.punctColor"
+                :predefine="punctColors"
+                @change="onPunctColorChange"
+              />
+            </div>
+          </ElFormItem>
+        </ElCollapseItem>
+
+        <ElCollapseItem v-if="showTree" title="世系图" name="tree">
+          <ElFormItem label="排行">
+            <ElSwitch v-model="local.tree.showRank" @change="emitChange" />
+          </ElFormItem>
+          <ElFormItem label="承继">
+            <ElSwitch v-model="local.tree.showInherit" @change="emitChange" />
+          </ElFormItem>
+          <ElFormItem label="配偶">
+            <ElRadioGroup v-model="local.tree.spouseFormat" @change="emitChange">
+              <ElRadioButton value="full">全名</ElRadioButton>
+              <ElRadioButton value="surname">某氏</ElRadioButton>
+            </ElRadioGroup>
+          </ElFormItem>
+          <ElFormItem class="num-item" label="主字号">
+            <ElInputNumber
+              v-model="local.tree.mainSize"
+              :min="8"
+              :max="28"
+              :step="1"
+              controls-position="right"
+              @change="emitChange"
+            />
+          </ElFormItem>
+          <ElFormItem class="num-item" label="辅字号">
+            <ElInputNumber
+              v-model="local.tree.auxSize"
+              :min="6"
+              :max="25"
+              :step="1"
+              controls-position="right"
+              @change="emitChange"
+            />
+          </ElFormItem>
+          <ElFormItem class="num-item" label="横向间距">
+            <ElInputNumber
+              v-model="local.tree.gapX"
+              :min="8"
+              :max="80"
+              :step="1"
+              controls-position="right"
+              @change="emitChange"
+            />
+          </ElFormItem>
+          <ElFormItem class="num-item" label="层距">
+            <ElInputNumber
+              v-model="local.tree.gapY"
+              :min="40"
+              :max="140"
+              :step="1"
+              controls-position="right"
+              @change="emitChange"
+            />
+          </ElFormItem>
+          <ElFormItem class="num-item" label="配偶距">
+            <ElInputNumber
+              v-model="local.tree.spGap"
+              :min="0"
+              :max="36"
+              :step="1"
+              controls-position="right"
+              @change="emitChange"
+            />
+          </ElFormItem>
+          <ElFormItem class="num-item" label="取景留白">
+            <ElInputNumber
+              v-model="local.tree.padding"
+              :min="0"
+              :max="120"
+              :step="1"
+              controls-position="right"
+              @change="emitChange"
+            />
+          </ElFormItem>
+        </ElCollapseItem>
+
+        <ElCollapseItem v-if="showRegister" title="世系录" name="register">
+          <ElFormItem class="num-item" label="姓名字号">
+            <ElInputNumber
+              v-model="local.register.nameSize"
+              :min="16"
+              :max="48"
+              :step="1"
+              controls-position="right"
+              @change="emitChange"
+            />
+          </ElFormItem>
+          <ElFormItem class="num-item" label="传文字号">
+            <ElInputNumber
+              v-model="local.register.bioSize"
+              :min="10"
+              :max="24"
+              :step="1"
+              controls-position="right"
+              @change="emitChange"
+            />
+          </ElFormItem>
+          <ElFormItem class="num-item" label="传文行距">
+            <ElInputNumber
+              v-model="local.register.bioLineSpacing"
+              :min="1"
+              :max="2"
+              :step="0.05"
+              :precision="2"
+              controls-position="right"
+              @change="emitChange"
+            />
+          </ElFormItem>
+          <ElFormItem label="姓名字重">
+            <ElRadioGroup v-model="local.register.nameFontWeight" @change="emitChange">
+              <ElRadioButton value="bold">加粗</ElRadioButton>
+              <ElRadioButton value="normal">常规</ElRadioButton>
+            </ElRadioGroup>
+          </ElFormItem>
+          <ElFormItem label="姓名字体">
+            <ElSelect
+              v-model="local.register.nameFontFamily"
+              class="w-full font-select"
+              filterable
+              allow-create
+              default-first-option
+              clearable
+              placeholder="沿用章名字体"
+              @change="emitChange"
+            >
+              <ElOptionGroup label="推荐（系统字体）">
+                <ElOption
+                  v-for="p in systemFonts"
+                  :key="`reg-name-${p.label}`"
+                  :label="p.label"
+                  :value="p.value"
+                >
+                  <span :style="previewStyle(p.value)">{{ p.sample || p.label }}</span>
+                </ElOption>
+              </ElOptionGroup>
+              <ElOptionGroup v-if="localFonts.length" label="本机已安装">
+                <ElOption
+                  v-for="name in localFonts"
+                  :key="`reg-name-local-${name}`"
+                  :label="name"
+                  :value="wrapLocal(name)"
+                >
+                  <span :style="{ fontFamily: wrapLocal(name) }">{{ name }}</span>
+                </ElOption>
+              </ElOptionGroup>
+            </ElSelect>
+          </ElFormItem>
+          <ElFormItem label="传文字体">
+            <ElSelect
+              v-model="local.register.bioFontFamily"
+              class="w-full font-select"
+              filterable
+              allow-create
+              default-first-option
+              clearable
+              placeholder="沿用正文字体"
+              @change="emitChange"
+            >
+              <ElOptionGroup label="推荐（系统字体）">
+                <ElOption
+                  v-for="p in systemFonts"
+                  :key="`reg-bio-${p.label}`"
+                  :label="p.label"
+                  :value="p.value"
+                >
+                  <span :style="previewStyle(p.value)">{{ p.sample || p.label }}</span>
+                </ElOption>
+              </ElOptionGroup>
+              <ElOptionGroup v-if="localFonts.length" label="本机已安装">
+                <ElOption
+                  v-for="name in localFonts"
+                  :key="`reg-bio-local-${name}`"
+                  :label="name"
+                  :value="wrapLocal(name)"
+                >
+                  <span :style="{ fontFamily: wrapLocal(name) }">{{ name }}</span>
+                </ElOption>
+              </ElOptionGroup>
+            </ElSelect>
           </ElFormItem>
         </ElCollapseItem>
       </ElCollapse>
@@ -278,6 +474,8 @@
     modelValue: VolumeLayoutOptions
     locked?: boolean
     saving?: boolean
+    /** 谱书章节类型；世系图/世系录参数仅在对应章节已添加时展示 */
+    chapterTypes?: Api.Chapter.ChapterType[]
   }>()
 
   const emit = defineEmits<{
@@ -290,8 +488,11 @@
   const bindingOptions = VOLUME_BINDING_OPTIONS
   const marginRange = VOLUME_MARGIN_MM
   const systemFonts = VOLUME_SYSTEM_FONT_PRESETS
+  const punctColors = ['#1a1208', '#c23b22', '#8c4a2f', '#1f4e79', '#2f6b4f']
   const paperLocked = computed(() => !!props.locked)
-  const openPanels = ref(['layout', 'body'])
+  const showTree = computed(() => (props.chapterTypes || []).includes('tree_diagram'))
+  const showRegister = computed(() => (props.chapterTypes || []).includes('register'))
+  const openPanels = ref<string[]>([])
 
   const local = reactive<VolumeLayoutOptions>(normalizeVolumeOptions(props.modelValue))
   const localFonts = ref<string[]>([])
@@ -337,24 +538,7 @@
       if (props.saving) return
       const next = normalizeVolumeOptions(v)
       const cur = snapshot()
-      if (
-        next.margin === cur.margin &&
-        next.topMargin === cur.topMargin &&
-        next.bottomMargin === cur.bottomMargin &&
-        next.bindingType === cur.bindingType &&
-        next.bodySize === cur.bodySize &&
-        next.headingSize === cur.headingSize &&
-        next.bodyFontFamily === cur.bodyFontFamily &&
-        next.titleFontFamily === cur.titleFontFamily &&
-        next.paper === cur.paper &&
-        next.punctEnable === cur.punctEnable &&
-        next.tocMaxLevel === cur.tocMaxLevel &&
-        next.compiler === cur.compiler &&
-        next.compileDate === cur.compileDate &&
-        next.bindingOffset === cur.bindingOffset
-      ) {
-        return
-      }
+      if (JSON.stringify(next) === JSON.stringify(cur)) return
       Object.assign(local, next)
     },
     { deep: true }
@@ -393,6 +577,11 @@
 
   const onTitleFontChange = (v: unknown) => {
     local.titleFontFamily = normalizePickedFont(v)
+    emitChange()
+  }
+
+  const onPunctColorChange = (v: string | null) => {
+    local.punctColor = v || DEFAULT_VOLUME_OPTIONS.punctColor
     emitChange()
   }
 
@@ -487,9 +676,40 @@
       margin-bottom: 12px;
     }
 
-    :deep(.el-slider) {
-      padding-right: 8px;
+    :deep(.el-form-item.num-item) {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+
+      .el-form-item__label {
+        width: auto;
+        height: 32px;
+        margin-bottom: 0;
+        padding: 0 8px 0 0;
+        line-height: 32px;
+      }
+
+      .el-form-item__content {
+        flex: 0 0 112px;
+      }
+
+      .el-input-number {
+        width: 112px;
+      }
     }
+  }
+
+  .punct-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .field-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
   }
 
   .hint {

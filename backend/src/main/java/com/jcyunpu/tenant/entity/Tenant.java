@@ -16,6 +16,8 @@ public class Tenant {
   private Integer status;
   private String frozenReason;
   private LocalDateTime frozenAt;
+  /** 运营人工备注 · §2.3 */
+  private String opsRemark;
   private String registerSource;
   private LocalDateTime createdAt;
   private LocalDateTime updatedAt;

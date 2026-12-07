@@ -5,7 +5,7 @@
     description="以结构化条目管理祖训/家规/家训；智能排版时自动生成家训篇章"
     :tabs="[]"
   >
-    <div v-loading="loading">
+    <div v-loading="loading" class="rules-page">
       <div class="flex-cb flex-wrap gap-2 mb-4">
         <p class="text-sm text-g-500 inline-flex items-center gap-1">
           共 {{ list.length }} 条
@@ -19,7 +19,7 @@
         </ElButton>
       </div>
 
-      <ElTable :data="list" stripe>
+      <ElTable v-if="list.length" :data="list" stripe>
         <ElTableColumn prop="sortOrder" label="序" width="60" />
         <ElTableColumn label="分类" width="100">
           <template #default="{ row }">
@@ -48,7 +48,9 @@
           </template>
         </ElTableColumn>
       </ElTable>
-      <ElEmpty v-if="!loading && !list.length" description="暂无家规家训，点击新增开始录入" />
+      <div v-else-if="!loading" class="rules-empty">
+        <ElEmpty description="暂无家规家训，点击新增开始录入" />
+      </div>
     </div>
 
     <ElDialog
@@ -225,3 +227,20 @@
 
   watch(genealogyId, load, { immediate: true })
 </script>
+
+<style scoped lang="scss">
+  .rules-page {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .rules-empty {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+  }
+</style>

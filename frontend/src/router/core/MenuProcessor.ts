@@ -42,12 +42,13 @@ export class MenuProcessor {
   private async processFrontendMenu(): Promise<AppRouteRecord[]> {
     const userStore = useUserStore()
     const roles = userStore.info?.roles
+    const permissions = userStore.info?.permissions || userStore.info?.buttons || []
 
     let menuList = [...asyncRoutes]
 
-    // 根据角色过滤菜单
+    // 根据角色 / 权限码过滤菜单
     if (roles && roles.length > 0) {
-      menuList = this.filterMenuByRoles(menuList, roles)
+      menuList = this.filterMenuByRoles(menuList, roles, permissions)
     }
 
     return this.filterEmptyMenus(menuList)
@@ -64,15 +65,34 @@ export class MenuProcessor {
   /**
    * 根据角色过滤菜单
    */
-  private filterMenuByRoles(menu: AppRouteRecord[], roles: string[]): AppRouteRecord[] {
+  private filterMenuByRoles(
+    menu: AppRouteRecord[],
+    roles: string[],
+    permissions: string[] = []
+  ): AppRouteRecord[] {
     return menu.reduce((acc: AppRouteRecord[], item) => {
       const itemRoles = item.meta?.roles
-      const hasPermission = !itemRoles || itemRoles.some((role) => roles?.includes(role))
+      const itemPerms = item.meta?.permissions
+      const roleOk = !itemRoles || itemRoles.some((role) => roles?.includes(role))
+      // 后端未返回权限码（如角色表未初始化）时，回退为仅按角色过滤，避免运营目录被子项滤空后 Layout 套娃
+      const permOk =
+        !itemPerms ||
+        permissions.length === 0 ||
+        itemPerms.some((p) => permissions.includes(p))
+      const hasPermission = roleOk && permOk
 
       if (hasPermission) {
         const filteredItem = { ...item }
         if (filteredItem.children?.length) {
-          filteredItem.children = this.filterMenuByRoles(filteredItem.children, roles)
+          filteredItem.children = this.filterMenuByRoles(
+            filteredItem.children,
+            roles,
+            permissions
+          )
+          // 子菜单权限全无时丢弃空目录，避免 /index/index 被当成页面导致 Layout 套娃
+          if (filteredItem.children.length === 0) {
+            return acc
+          }
         }
         acc.push(filteredItem)
       }
@@ -98,9 +118,9 @@ export class MenuProcessor {
         return item
       })
       .filter((item) => {
-        // 如果定义了 children 属性（即使是空数组），说明这是一个目录菜单，应该保留
+        // 目录：必须仍有可见子菜单，否则不保留（空目录 + Layout = 双层壳）
         if ('children' in item) {
-          return true
+          return (item.children?.length ?? 0) > 0
         }
 
         // 如果有外链或 iframe，保留

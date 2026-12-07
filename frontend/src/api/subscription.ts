@@ -74,6 +74,19 @@ export function fetchPurchaseExpand(params: Api.Subscription.PurchaseExpandParam
   })
 }
 
+export function fetchOrderDetail(orderNo: string) {
+  if (isSubscriptionMockEnabled()) {
+    return mockListOrders().then((page) => {
+      const hit = page.records.find((o) => o.orderNo === orderNo)
+      if (!hit) throw new Error('订单不存在')
+      return hit
+    })
+  }
+  return request.get<Api.Subscription.OrderItem>({
+    url: `/api/orders/${orderNo}`
+  })
+}
+
 export function fetchSetAutoRenew(autoRenew: boolean) {
   if (isSubscriptionMockEnabled()) return mockSetAutoRenew(autoRenew)
   return request.post<Api.Subscription.Summary>({

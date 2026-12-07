@@ -9,6 +9,10 @@ public class OpsUserItemResponse {
   private Long id;
   private String nickName;
   private String phone;
+  /** 个人中心邮箱；列表昵称列副文案 */
+  private String email;
+  /** 头像 URL；空则前端用默认头像 */
+  private String avatarUrl;
   private String registeredAt;
   private String planType;
   private String planName;

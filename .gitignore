@@ -49,3 +49,16 @@ tools/tools/
 
 # local object-storage sandbox (MinIO mock / 联调产物)
 backend/data/
+
+# python cache
+**/__pycache__/
+*.pyc
+
+
+# local release bundles
+release/
+
+
+# local filing materials
+备案资料/
+

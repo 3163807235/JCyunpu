@@ -65,7 +65,6 @@
                 <FamilyTreeVolume
                   v-if="volumePlan"
                   ref="volumeRef"
-                  :key="bookRenderKey"
                   class="dieji-family-book"
                   :style="volumePageCssVars"
                   :plan="volumePlan"
@@ -80,6 +79,7 @@
                 v-model="volumeOptions"
                 :locked="layout.locked"
                 :saving="savingVolume"
+                :chapter-types="volumeChapterTypes"
                 @change="onVolumeOptionsChange"
                 @save="onSaveVolumeOptions"
               />
@@ -218,7 +218,6 @@
   import { buildFamilyTree } from '@/utils/genealogy/family-tree'
   import { buildVolumePlan } from '@/utils/genealogy/volume-plan'
   import {
-    DEFAULT_VOLUME_OPTIONS,
     normalizeVolumeOptions,
     VOLUME_PAPER_PRESETS,
     type VolumeLayoutOptions
@@ -270,14 +269,14 @@
   const selectedType = ref<Api.Layout.LayoutType>('dieji')
   const treeData = ref<FamilyNode | null>(null)
   const chapters = ref<Api.Chapter.Item[]>([])
+  const volumeChapterTypes = computed(() => chapters.value.map((ch) => ch.chapterType))
   const volumePlan = ref<VolumePlan | null>(null)
   const volumeRef = ref<{
     result?: { totalLeaves?: number } | { value?: { totalLeaves?: number } }
     getPageSvg: (index: number) => string
   } | null>(null)
-  const bookRenderKey = ref(0)
   const projectYearGanZhi = ref('')
-  const volumeOptions = ref<VolumeLayoutOptions>({ ...DEFAULT_VOLUME_OPTIONS })
+  const volumeOptions = ref<VolumeLayoutOptions>(normalizeVolumeOptions(null))
   const savingVolume = ref(false)
   const layout = ref<LayoutState>({
     layoutType: 'dieji',
@@ -359,16 +358,15 @@
         chapters: chapters.value,
         options: volumeOptions.value
       })
-      bookRenderKey.value += 1
     } catch (e: any) {
       volumePlan.value = null
       ElMessage.error(e?.message || '成册计划装配失败')
     }
   }
 
-  const onVolumeOptionsChange = useDebounceFn(() => {
+  const onVolumeOptionsChange = () => {
     rebuildVolumePlan()
-  }, 280)
+  }
 
   const onSaveVolumeOptions = async (opts: VolumeLayoutOptions) => {
     savingVolume.value = true
@@ -390,9 +388,12 @@
         bodySize: submitted.bodySize,
         headingSize: submitted.headingSize,
         punctEnable: submitted.punctEnable,
+        punctColor: submitted.punctColor,
         tocMaxLevel: submitted.tocMaxLevel,
         compiler: submitted.compiler,
         compileDate: submitted.compileDate,
+        tree: submitted.tree,
+        register: submitted.register,
         paper: submitted.paper
       })
       rebuildVolumePlan()

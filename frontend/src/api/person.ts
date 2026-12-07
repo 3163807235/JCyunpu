@@ -1,5 +1,5 @@
 import request from '@/utils/http'
-import { isMockEnabled, isPersonMockEnabled } from '@/mock/auth'
+import { isPersonMockEnabled } from '@/mock/auth'
 import {
   mockCreatePerson,
   mockGetGenerationConfig,
@@ -13,7 +13,9 @@ import {
   mockUpdatePerson
 } from '@/mock/person'
 
-export function fetchPersonList(params: Api.Person.ListParams) {
+export function fetchPersonList(
+  params: Api.Person.ListParams
+): Promise<Api.Common.PaginatedResponse<Api.Person.Item>> {
   if (isPersonMockEnabled()) return mockListPersons(params)
   return request.get<Api.Common.PaginatedResponse<Api.Person.Item>>({
     url: `/api/genealogy/${params.genealogyId}/persons`,
@@ -45,6 +47,18 @@ export function fetchCreatePerson(
   if (isPersonMockEnabled()) return mockCreatePerson(genealogyId, params, _personLimit)
   return request.post<Api.Person.Item>({
     url: `/api/genealogy/${genealogyId}/persons`,
+    params
+  })
+}
+
+/** 结构树顶端向上新建父亲 · 产品 §3.4 */
+export function fetchAddFatherAbove(
+  genealogyId: number,
+  personId: number,
+  params: Api.Person.FormParams
+) {
+  return request.post<Api.Person.Item>({
+    url: `/api/genealogy/${genealogyId}/persons/${personId}/father-above`,
     params
   })
 }
@@ -83,9 +97,20 @@ export function fetchImportPersons(
   rows: Api.Person.ImportRow[] | Api.Person.FormParams[],
   personLimit?: number
 ) {
-  // 批量导入仍为 P1，暂走 Mock
-  if (isMockEnabled()) return mockImportPersons(genealogyId, rows, personLimit)
-  throw new Error('导入人物接口尚未对接后端')
+  if (isPersonMockEnabled()) return mockImportPersons(genealogyId, rows, personLimit)
+  const normalized: Api.Person.ImportRow[] = rows.map((r) => {
+    if ('form' in r && r.form) return r as Api.Person.ImportRow
+    const form = r as Api.Person.FormParams
+    return {
+      personNo: form.personNo?.trim() || '',
+      form,
+      spouseNos: []
+    }
+  })
+  return request.post<{ success: number; failed: number; errors: string[] }>({
+    url: `/api/genealogy/${genealogyId}/persons/import`,
+    params: { rows: normalized }
+  })
 }
 
 export function fetchGenerationConfig(genealogyId: number) {

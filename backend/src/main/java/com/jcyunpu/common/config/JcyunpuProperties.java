@@ -12,6 +12,7 @@ public class JcyunpuProperties {
   private final Jwt jwt = new Jwt();
   private final Sms sms = new Sms();
   private final Payment payment = new Payment();
+  private final Settings settings = new Settings();
   private final Storage storage = new Storage();
   private final Recycle recycle = new Recycle();
 
@@ -32,6 +33,16 @@ public class JcyunpuProperties {
   @Data
   public static class Payment {
     private boolean mockEnabled = true;
+    /** 后端公网根地址，拼装支付宝/微信异步通知 URL，如 https://api.example.com */
+    private String publicBaseUrl = "";
+    /** 支付完成同步回跳（前端），如 https://www.example.com/subscription?tab=orders */
+    private String returnUrl = "";
+  }
+
+  /** 平台参数配置加密 · 产品 v3.1.10；默认回退 JWT access-secret */
+  @Data
+  public static class Settings {
+    private String cryptoSecret = "";
   }
 
   /** 回收站期满 · 产品 §1.3.1；架构 Spring Schedule */

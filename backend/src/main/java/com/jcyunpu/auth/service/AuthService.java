@@ -5,13 +5,16 @@ import com.jcyunpu.auth.dto.LoginRequest;
 import com.jcyunpu.auth.dto.LoginResponse;
 import com.jcyunpu.auth.dto.RegisterRequest;
 import com.jcyunpu.auth.dto.ResetPasswordRequest;
+import com.jcyunpu.auth.dto.UpdateProfileRequest;
 import com.jcyunpu.auth.dto.UserInfoResponse;
 import com.jcyunpu.auth.sms.SmsCodeService;
 import com.jcyunpu.common.context.UserContext;
 import com.jcyunpu.common.exception.BizException;
 import com.jcyunpu.common.security.JwtService;
 import com.jcyunpu.common.security.TokenBlacklistService;
+import com.jcyunpu.common.util.DateTimes;
 import com.jcyunpu.member.service.InviteJoinService;
+import com.jcyunpu.platform.service.PlatformRoleService;
 import com.jcyunpu.subscription.entity.Subscription;
 import com.jcyunpu.subscription.mapper.SubscriptionMapper;
 import com.jcyunpu.tenant.entity.Tenant;
@@ -22,6 +25,7 @@ import io.jsonwebtoken.Claims;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +46,7 @@ public class AuthService {
   private final JwtService jwtService;
   private final TokenBlacklistService blacklistService;
   private final PasswordEncoder passwordEncoder;
+  private final PlatformRoleService platformRoleService;
 
   @Transactional
   public void register(RegisterRequest req) {
@@ -163,15 +168,57 @@ public class AuthService {
       // 旧 JWT 对应的用户已不在库（开发期重建库常见）→ 401 触发前端登出
       throw new BizException(401, "登录已失效，请重新登录");
     }
+    return toUserInfo(user);
+  }
+
+  @Transactional
+  public UserInfoResponse updateProfile(UpdateProfileRequest req) {
+    Long userId = UserContext.getUserId();
+    if (userId == null) {
+      throw new BizException(401, "未登录");
+    }
+    UserAccount user = userMapper.selectById(userId);
+    if (user == null) {
+      throw new BizException(401, "登录已失效，请重新登录");
+    }
+    String sex = req.getSex() == null ? "" : req.getSex().trim();
+    if (!"1".equals(sex) && !"2".equals(sex)) {
+      throw new BizException(400, "请选择性别");
+    }
+    String email = req.getEmail() == null ? "" : req.getEmail().trim();
+    if (StringUtils.hasText(email) && !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+      throw new BizException(400, "请输入正确的邮箱");
+    }
+    user.setRealName(req.getRealName().trim());
+    user.setNickname(req.getNickName().trim());
+    user.setEmail(email);
+    user.setGender(Integer.valueOf(sex));
+    user.setAddress(req.getAddress() == null ? "" : req.getAddress().trim());
+    user.setBio(req.getDes() == null ? "" : req.getDes().trim());
+    user.setUpdatedAt(LocalDateTime.now());
+    userMapper.updateById(user);
+    return toUserInfo(user);
+  }
+
+  private UserInfoResponse toUserInfo(UserAccount user) {
+    String sex = user.getGender() == null ? "" : String.valueOf(user.getGender());
+    List<String> permissions =
+        new ArrayList<>(platformRoleService.resolvePermissions(user.getRoles()));
     return UserInfoResponse.builder()
-        .buttons(List.of())
+        .buttons(permissions)
+        .permissions(permissions)
         .roles(parseRoles(user.getRoles()))
         .userId(user.getId())
         .userName(user.getNickname())
-        .email("")
+        .email(user.getEmail() == null ? "" : user.getEmail())
         .phone(user.getPhone())
         .avatar(user.getAvatarUrl() == null ? "" : user.getAvatarUrl())
         .nickName(user.getNickname())
+        .realName(user.getRealName() == null ? "" : user.getRealName())
+        .sex(sex)
+        .address(user.getAddress() == null ? "" : user.getAddress())
+        .des(user.getBio() == null ? "" : user.getBio())
+        .createdAt(DateTimes.format(user.getCreatedAt()))
         .build();
   }
 

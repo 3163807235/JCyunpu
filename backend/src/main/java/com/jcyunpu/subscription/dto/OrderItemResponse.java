@@ -17,4 +17,12 @@ public class OrderItemResponse {
   private String paidAt;
   private String createdAt;
   private Map<String, Integer> grantedQuota;
+  /**
+   * 非 Mock 支付宝：电脑网站支付前置二维码 URL（qr_pay_mode=4），前端 iframe 嵌入弹窗。
+   */
+  private String payQrUrl;
+  /** 非 Mock 支付宝：完整收银台 form HTML，无法扫码时同页跳转兜底 */
+  private String payFormHtml;
+  /** 是否为 Mock 即时入账 */
+  private Boolean mockPaid;
 }

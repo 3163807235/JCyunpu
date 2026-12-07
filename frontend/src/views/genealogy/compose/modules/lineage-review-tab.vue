@@ -8,12 +8,6 @@
       </div>
     </div>
 
-    <ArtTableHeader class="shrink-0" layout="refresh" :loading="loading" @refresh="load">
-      <template #left>
-        <span class="text-sm text-g-500">共 {{ rows.length }} 人</span>
-      </template>
-    </ArtTableHeader>
-
     <div class="compose-pane__table">
       <ArtTable
         :loading="loading"
@@ -191,6 +185,8 @@
     },
     { immediate: true }
   )
+
+  defineExpose({ load, loading })
 </script>
 
 <style scoped lang="scss">

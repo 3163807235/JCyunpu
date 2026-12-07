@@ -5,7 +5,6 @@ import com.jcyunpu.common.context.UserContext;
 import com.jcyunpu.common.exception.BizException;
 import com.jcyunpu.common.util.DateTimes;
 import com.jcyunpu.quota.service.QuotaService;
-import com.jcyunpu.subscription.catalog.PlanCatalog;
 import com.jcyunpu.subscription.dto.AutoRenewRequest;
 import com.jcyunpu.subscription.dto.ExpandPackResponse;
 import com.jcyunpu.subscription.dto.PlanOptionResponse;
@@ -33,6 +32,7 @@ public class SubscriptionService {
 
   private final SubscriptionMapper subscriptionMapper;
   private final QuotaService quotaService;
+  private final CatalogService catalogService;
 
   public SubscriptionSummaryResponse summary() {
     Long tenantId = UserContext.getTenantId();
@@ -48,7 +48,7 @@ public class SubscriptionService {
 
   public List<PlanOptionResponse> plans() {
     requireTenantId();
-    return PlanCatalog.PLANS;
+    return catalogService.listPlansForSale();
   }
 
   public List<ExpandPackResponse> expandPacks() {
@@ -63,7 +63,7 @@ public class SubscriptionService {
     if (expired || inactive || "trial".equalsIgnoreCase(sub.getPlanType())) {
       return Collections.emptyList();
     }
-    return PlanCatalog.EXPAND_PACKS;
+    return catalogService.listPacksForSale();
   }
 
   @Transactional
@@ -100,11 +100,16 @@ public class SubscriptionService {
     int usedCounted = quotaService.countPersonQuotaUsed(tenantId);
     // 以冗余字段为准，若漂移则以实计纠正展示（不在此写回）
     int personUsed = Math.max(usedFromDb, usedCounted);
+    String planName =
+        catalogService
+            .findPlan(planType)
+            .map(PlanOptionResponse::getName)
+            .orElse(PLAN_NAMES.getOrDefault(planType, planType));
 
     return SubscriptionSummaryResponse.builder()
         .status(status)
         .planType(planType)
-        .planName(PLAN_NAMES.getOrDefault(planType, planType))
+        .planName(planName)
         .startAt(DateTimes.format(sub.getStartDate()))
         .expireAt(DateTimes.format(sub.getExpireDate()))
         .autoRenew(sub.getAutoRenew() != null && sub.getAutoRenew() == 1)
